@@ -1,6 +1,7 @@
 use super::read;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Instant;
 
 #[derive(Clone, Debug)]
 pub struct Proc {
@@ -27,6 +28,8 @@ pub struct Proc {
     pub vram: u64,
     pub kernel: bool,
 }
+
+const PF_KTHREAD: u64 = 0x0020_0000;
 
 #[derive(Debug, PartialEq)]
 pub struct Stat {
@@ -141,7 +144,6 @@ impl ProcReader {
 
     fn one(&mut self, pid: u32, dt: f64, cores: usize) -> Option<Proc> {
         let st = parse_stat(&read(format!("/proc/{pid}/stat"))?)?;
-        const PF_KTHREAD: u64 = 0x0020_0000;
         let kernel = st.flags & PF_KTHREAD != 0;
 
         let (mut uid, mut swap) = (0, 0);
@@ -242,6 +244,76 @@ impl ProcReader {
             vram: 0,
             kernel,
         })
+    }
+}
+
+/// Only who uses the processor, at a fraction of the cost of `ProcReader`.
+pub struct TopReader {
+    last: Option<Instant>,
+    /// Ticks and start time at the last reading.
+    ticks: HashMap<u32, (u64, u64)>,
+    /// Kernel threads, usually more than half of everything in /proc.
+    skip: HashSet<u32>,
+    round: u64,
+    hz: f64,
+}
+
+impl TopReader {
+    pub fn new() -> Self {
+        // SAFETY: sysconf has no preconditions.
+        let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as f64;
+        Self { last: None, ticks: HashMap::new(), skip: HashSet::new(), round: 0, hz }
+    }
+
+    /// The busiest programs by name, processes of the same name added up. Shares of the whole machine.
+    pub fn read(&mut self, cores: usize, count: usize) -> Vec<(String, f32)> {
+        let now = Instant::now();
+        let dt = self.last.replace(now).map_or(0.0, |l| (now - l).as_secs_f64());
+        // A number may pass from a kernel thread to a program.
+        if self.round % 60 == 0 {
+            self.skip.clear();
+        }
+        self.round += 1;
+        let mut ticks = HashMap::with_capacity(self.ticks.len() + 16);
+        let mut used: HashMap<String, (u64, u32)> = HashMap::new();
+        for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+            if self.skip.contains(&pid) {
+                continue;
+            }
+            let Some(st) = read(format!("/proc/{pid}/stat")).and_then(|s| parse_stat(&s)) else { continue };
+            if st.flags & PF_KTHREAD != 0 {
+                self.skip.insert(pid);
+                continue;
+            }
+            // Something new has used all its time since we last looked, unless this is the first look.
+            let old = self.ticks.get(&pid).filter(|o| o.1 == st.start).map_or(0, |o| o.0);
+            ticks.insert(pid, (st.ticks, st.start));
+            let d = st.ticks.saturating_sub(old);
+            if d > 0 {
+                let u = used.entry(st.comm).or_insert((0, pid));
+                u.0 += d;
+            }
+        }
+        self.ticks = ticks;
+        if dt <= 0.0 {
+            return Vec::new();
+        }
+        let mut v: Vec<_> = used.into_iter().collect();
+        v.sort_by(|a, b| b.1.0.cmp(&a.1.0).then_with(|| a.0.cmp(&b.0)));
+        v.truncate(count);
+        v.into_iter()
+            .map(|(comm, (d, pid))| {
+                let name = if comm.len() < 15 {
+                    comm
+                } else {
+                    let cmd = read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+                    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).unwrap_or_default();
+                    full_name(&comm, &cmd, exe.to_string_lossy().trim_end_matches(" (deleted)"))
+                };
+                (name, (d as f64 / self.hz / dt / cores.max(1) as f64 * 100.0).min(100.0) as f32)
+            })
+            .collect()
     }
 }
 
@@ -381,5 +453,19 @@ mod tests {
         let p = procs.iter().find(|p| p.pid == me).expect("own process");
         assert!(p.mem > 0 && !p.kernel);
         assert_eq!(Some(p.start), start_time(me));
+    }
+
+    #[test]
+    fn a_busy_program_is_on_top() {
+        let mut top = TopReader::new();
+        assert!(top.read(1, 3).is_empty());
+        let t = Instant::now();
+        while t.elapsed().as_millis() < 200 {
+            std::hint::spin_loop();
+        }
+        let me = parse_stat(&read("/proc/self/stat").unwrap()).unwrap().comm;
+        let v = top.read(1, usize::MAX);
+        assert!(v.iter().any(|(n, cpu)| n.starts_with(&me) && *cpu > 20.0), "{v:?}");
+        assert!(v.is_sorted_by(|a, b| a.1 >= b.1));
     }
 }

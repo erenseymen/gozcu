@@ -13,6 +13,8 @@ pub struct Snapshot {
     /// Seconds awake since the previous sample.
     pub dt: f64,
     pub procs: Vec<proc::Proc>,
+    /// The busiest programs, only from `Collector::system`.
+    pub top: Vec<(String, f32)>,
     pub cpu: sys::Cpu,
     pub mem: sys::Mem,
     pub psi: sys::Psi,
@@ -25,10 +27,15 @@ pub struct Snapshot {
     pub uptime: f64,
 }
 
+/// How many of the busiest programs to name.
+pub const TOP: usize = 3;
+
 pub struct Collector {
     last: Option<Instant>,
     /// None when only totals are wanted; reading every process is most of the work.
     procs: Option<(proc::ProcReader, gpu::GpuReader)>,
+    top: Option<(proc::TopReader, Vec<(String, f32)>)>,
+    round: u64,
     sys: sys::SysReader,
 }
 
@@ -46,13 +53,15 @@ impl Collector {
         Self {
             last: None,
             procs: Some((proc::ProcReader::new(), gpu::GpuReader::new(nvml))),
+            top: None,
+            round: 0,
             sys: sys::SysReader::new(),
         }
     }
 
-    /// No processes and no GPUs.
+    /// Totals and the names of the busiest programs, but no GPUs.
     pub fn system() -> Self {
-        Self { last: None, procs: None, sys: sys::SysReader::new() }
+        Self { last: None, procs: None, top: Some((proc::TopReader::new(), vec![])), round: 0, sys: sys::SysReader::new() }
     }
 
     pub fn sample(&mut self) -> Snapshot {
@@ -65,6 +74,14 @@ impl Collector {
             s.procs = procs.read(dt, s.cpu.cores.len().max(1));
             s.gpus = gpu.read(dt, &mut s.procs);
         }
+        if let Some((reader, last)) = &mut self.top {
+            // Every other time: cheaper, and names that change each second cannot be read.
+            if self.round < 2 || self.round % 2 == 0 {
+                *last = reader.read(s.cpu.cores.len(), TOP);
+            }
+            s.top = last.clone();
+        }
+        self.round += 1;
         s
     }
 }

@@ -1,8 +1,8 @@
-//! The graph above all windows. Clicks go through it to whatever is underneath.
-use crate::collect::{self, Cmd, Collector, Snapshot};
+//! The graph above all windows. It can be dragged anywhere, or let clicks through to what is underneath.
+use crate::collect::{self, Cmd, Collector, Snapshot, TOP};
 use crate::i18n::t;
 use crate::model::History;
-use crate::ui::chart::{Hue, Scale, rounded};
+use crate::ui::chart::{Hue, Scale};
 use crate::{daemon, fmt};
 use adw::prelude::*;
 use gtk::{cairo, gdk, gio, glib};
@@ -18,14 +18,21 @@ const FRAME: Duration = Duration::from_millis(100);
 /// The graph runs this many seconds late, so that the next sample is there before it is drawn.
 const DELAY: f64 = 1.25;
 const SPAN: f64 = 60.0;
-const WIDTH: i32 = 250;
-const ROW: i32 = 56;
-const GAP: i32 = 4;
-const PAD: i32 = 6;
+const WIDTH: i32 = 230;
+/// Height of one graph.
+const GRAPH: i32 = 24;
 /// Distance to the edges of the screen.
 const EDGE: i32 = 12;
-/// Height of the text line above each graph.
-const TEXT: f64 = 24.0;
+
+/// No text shadow: GTK would blur it again for every frame, which costs as much as the graphs.
+const CSS: &str = "
+window.gozcu-overlay { background: none; box-shadow: none; }
+.gozcu-panel { background: rgba(13, 13, 18, 0.78); border-radius: 14px; padding: 8px 12px 10px;
+  color: white; }
+.gozcu-panel label { font-size: 0.92em; font-weight: 500; }
+.gozcu-panel .value { font-weight: 700; font-feature-settings: \"tnum\"; }
+.gozcu-panel .program label { font-size: 0.85em; }
+";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Corner {
@@ -55,17 +62,50 @@ impl Corner {
             Corner::BottomRight => t("Bottom Right"),
         }
     }
+}
 
-    /// Where a window of this size goes inside `area`.
-    fn origin(self, area: gdk::Rectangle, w: i32, h: i32) -> (i32, i32) {
-        let (left, top) = (area.x() + EDGE, area.y() + EDGE);
-        let (right, bottom) = (area.x() + area.width() - w - EDGE, area.y() + area.height() - h - EDGE);
-        match self {
-            Corner::TopLeft => (left, top),
-            Corner::TopRight => (right, top),
-            Corner::BottomLeft => (left, bottom),
-            Corner::BottomRight => (right, bottom),
-        }
+/// Kept relative to the nearest corner, so that it still fits when the screen changes.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Place {
+    pub corner: Corner,
+    /// Distance from that corner.
+    pub dx: i32,
+    pub dy: i32,
+    /// None for the primary monitor.
+    pub monitor: Option<String>,
+}
+
+impl Place {
+    pub fn corner(corner: Corner) -> Self {
+        Place { corner, dx: EDGE, dy: EDGE, monitor: None }
+    }
+
+    /// Top left of a window of this size inside `area`.
+    fn origin(&self, area: gdk::Rectangle, w: i32, h: i32) -> (i32, i32) {
+        let (right, bottom) = ((area.width() - w).max(0), (area.height() - h).max(0));
+        let (left_side, top_side) = match self.corner {
+            Corner::TopLeft => (true, true),
+            Corner::TopRight => (false, true),
+            Corner::BottomLeft => (true, false),
+            Corner::BottomRight => (false, false),
+        };
+        let x = if left_side { self.dx } else { right - self.dx };
+        let y = if top_side { self.dy } else { bottom - self.dy };
+        (area.x() + x.clamp(0, right), area.y() + y.clamp(0, bottom))
+    }
+
+    fn at(x: i32, y: i32, area: gdk::Rectangle, w: i32, h: i32, monitor: Option<String>) -> Self {
+        let (right, bottom) = ((area.width() - w).max(0), (area.height() - h).max(0));
+        let (x, y) = ((x - area.x()).clamp(0, right), (y - area.y()).clamp(0, bottom));
+        let (left_side, top_side) = (x <= right / 2, y <= bottom / 2);
+        let corner = match (left_side, top_side) {
+            (true, true) => Corner::TopLeft,
+            (false, true) => Corner::TopRight,
+            (true, false) => Corner::BottomLeft,
+            (false, false) => Corner::BottomRight,
+        };
+        let (dx, dy) = (if left_side { x } else { right - x }, if top_side { y } else { bottom - y });
+        Place { corner, dx, dy, monitor }
     }
 }
 
@@ -113,15 +153,14 @@ fn rows() -> [Row; 4] {
 
 struct Inner {
     win: gtk::Window,
-    corner: Cell<Corner>,
+    place: RefCell<Place>,
+    click_through: Cell<bool>,
     /// Position last asked for, in device pixels.
     at: Cell<Option<(i32, i32)>>,
     hist: RefCell<History>,
-    snap: RefCell<Snapshot>,
-    /// Current top of each graph; glides to a new scale instead of jumping.
-    tops: RefCell<Vec<f32>>,
-    /// Label and value of each row. Shaping text is too slow to repeat for every frame.
-    texts: RefCell<Vec<(gtk::pango::Layout, gtk::pango::Layout)>>,
+    graphs: Vec<gtk::DrawingArea>,
+    values: Vec<gtk::Label>,
+    programs: Vec<(gtk::Label, gtk::Label)>,
 }
 
 pub struct Overlay {
@@ -136,20 +175,36 @@ impl Drop for Overlay {
     }
 }
 
+/// A name on the left that gives way to the value on the right.
+fn text_line() -> (gtk::Box, gtk::Label, gtk::Label) {
+    let name = gtk::Label::builder()
+        .xalign(0.0)
+        .hexpand(true)
+        .width_chars(1)
+        .max_width_chars(1)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    let value = gtk::Label::builder().css_classes(["value"]).build();
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    b.append(&name);
+    b.append(&value);
+    (b, name, value)
+}
+
 impl Overlay {
-    pub fn new(app: &adw::Application, corner: Corner) -> Self {
+    /// `moved` is told where the user dropped it.
+    pub fn new(app: &adw::Application, place: Place, click_through: bool, moved: impl Fn(&Place) + 'static) -> Self {
         let css = gtk::CssProvider::new();
-        css.load_from_string("window.gozcu-overlay { background: none; box-shadow: none; }");
+        css.load_from_string(CSS);
         gtk::style_context_add_provider_for_display(
             &gdk::Display::default().expect("display"),
             &css,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
-        let rows = rows();
-        let n = rows.len() as i32;
-        let area = gtk::DrawingArea::builder()
-            .content_width(WIDTH)
-            .content_height(n * ROW + (n - 1) * GAP + 2 * PAD)
+        let panel = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .width_request(WIDTH)
+            .css_classes(["gozcu-panel"])
             .build();
         let win = gtk::Window::builder()
             .application(app)
@@ -159,23 +214,51 @@ impl Overlay {
             .focusable(false)
             .can_focus(false)
             .css_classes(["gozcu-overlay"])
-            .child(&area)
+            .child(&panel)
             .build();
+        let rows = Rc::new(rows());
+        let (mut graphs, mut values, mut programs) = (vec![], vec![], vec![]);
+        for (n, r) in rows.iter().enumerate() {
+            let (line, name, value) = text_line();
+            name.set_label(&r.label);
+            if n > 0 {
+                line.set_margin_top(5);
+            }
+            // Areas of their own: a frame of the animation then repaints nothing but the graphs.
+            let area = gtk::DrawingArea::builder().content_height(GRAPH).build();
+            panel.append(&line);
+            panel.append(&area);
+            graphs.push(area);
+            values.push(value);
+            if n == 0 {
+                for _ in 0..TOP {
+                    let (line, name, value) = text_line();
+                    line.add_css_class("program");
+                    panel.append(&line);
+                    programs.push((name, value));
+                }
+            }
+        }
         let inner = Rc::new(Inner {
             win: win.clone(),
-            corner: Cell::new(corner),
+            place: RefCell::new(place),
+            click_through: Cell::new(click_through),
             at: Default::default(),
             hist: Default::default(),
-            snap: Default::default(),
-            tops: Default::default(),
-            texts: Default::default(),
+            graphs,
+            values,
+            programs,
         });
-        let weak = Rc::downgrade(&inner);
-        area.set_draw_func(move |a, cr, w, _| {
-            if let Some(i) = weak.upgrade() {
-                let _ = draw(&i, &rows, a, cr, w as f64);
-            }
-        });
+        for (n, area) in inner.graphs.iter().enumerate() {
+            let (weak, rows) = (Rc::downgrade(&inner), rows.clone());
+            // Glides to a new scale instead of jumping.
+            let top = Cell::new(None);
+            area.set_draw_func(move |_, cr, w, h| {
+                if let Some(i) = weak.upgrade() {
+                    let _ = draw(&i.hist.borrow(), &rows[n], &top, cr, w as f64, h as f64);
+                }
+            });
+        }
 
         win.connect_realize(|w| {
             if let Some(x) = x11::Window::of(w) {
@@ -188,11 +271,12 @@ impl Overlay {
                 i.place();
             }
         });
+        inner.make_draggable(&panel, moved);
 
-        let weak = area.downgrade();
+        let weak = Rc::downgrade(&inner);
         glib::timeout_add_local(FRAME, move || match weak.upgrade() {
-            Some(a) => {
-                a.queue_draw();
+            Some(i) => {
+                i.graphs.iter().for_each(|a| a.queue_draw());
                 glib::ControlFlow::Continue
             }
             None => glib::ControlFlow::Break,
@@ -213,8 +297,14 @@ impl Overlay {
                     *i.hist.borrow_mut() = h;
                 }
                 i.hist.borrow_mut().record(&s, &[]);
-                *i.snap.borrow_mut() = *s;
-                i.texts.borrow_mut().clear();
+                for (l, r) in i.values.iter().zip(rows.iter()) {
+                    l.set_label(&(r.text)(&s));
+                }
+                for (n, (name, value)) in i.programs.iter().enumerate() {
+                    let p = s.top.get(n);
+                    name.set_label(p.map_or("", |p| &p.0));
+                    value.set_label(&p.map_or(String::new(), |p| fmt::percent1(p.1)));
+                }
                 // Follows monitors and panels that come, go or change size.
                 i.place();
             }
@@ -223,49 +313,78 @@ impl Overlay {
         Overlay { inner, _cmd: cmd }
     }
 
-    pub fn place(&self, c: Corner) {
-        self.inner.corner.set(c);
+    pub fn set_place(&self, p: Place) {
+        *self.inner.place.borrow_mut() = p;
+        self.inner.place();
+    }
+
+    pub fn set_click_through(&self, on: bool) {
+        self.inner.click_through.set(on);
         self.inner.place();
     }
 }
 
 impl Inner {
+    fn size(&self) -> (i32, i32) {
+        (self.win.width(), self.win.height())
+    }
+
     fn place(&self) {
         let (Some(x), Some(s)) = (x11::Window::of(&self.win), self.win.surface()) else { return };
-        // Clicks belong to the window below.
-        s.set_input_region(Some(&cairo::Region::create()));
-        let Some(area) = x11::workarea(&s.display()) else { return };
-        let (w, h) = (self.win.width().max(WIDTH), self.win.height());
+        let nothing = cairo::Region::create();
+        s.set_input_region(self.click_through.get().then_some(&nothing));
+        let place = self.place.borrow();
+        let Some(m) = x11::monitor(&s.display(), place.monitor.as_deref()) else { return };
+        let (w, h) = self.size();
         if h == 0 {
             return;
         }
-        let (px, py) = self.corner.get().origin(area, w, h);
+        let (px, py) = place.origin(x11::workarea(&m), w, h);
         let k = s.scale_factor();
         let at = (px * k, py * k);
         if self.at.replace(Some(at)) != Some(at) {
             x.move_to(at.0, at.1);
         }
     }
-}
 
-fn label(a: &gtk::DrawingArea, s: &str, bold: bool) -> gtk::pango::Layout {
-    let l = a.create_pango_layout(Some(s));
-    let attrs = gtk::pango::AttrList::new();
-    attrs.insert(gtk::pango::AttrFloat::new_scale(0.95));
-    let weight = if bold { gtk::pango::Weight::Bold } else { gtk::pango::Weight::Medium };
-    attrs.insert(gtk::pango::AttrInt::new_weight(weight));
-    // Digits of equal width, so that the numbers do not wobble.
-    attrs.insert(gtk::pango::AttrFontFeatures::new("tnum"));
-    l.set_attributes(Some(&attrs));
-    l
-}
-
-/// White with a dark edge, readable on any wallpaper.
-fn put(cr: &cairo::Context, l: &gtk::pango::Layout, x: f64, y: f64, alpha: f64) {
-    for (dx, dy, c, a) in [(0.0, 1.0, 0.0, 0.7), (0.0, 0.0, 1.0, alpha)] {
-        cr.set_source_rgba(c, c, c, a);
-        cr.move_to(x + dx, y + dy);
-        pangocairo::functions::show_layout(cr, l);
+    fn make_draggable(self: &Rc<Self>, panel: &gtk::Box, moved: impl Fn(&Place) + 'static) {
+        panel.set_cursor_from_name(Some("grab"));
+        // Pointer and window at the start. The pointer is asked for its place on the screen, because
+        // its place in the window lags behind while the window itself moves.
+        let start: Rc<Cell<Option<((i32, i32), (i32, i32))>>> = Default::default();
+        let g = gtk::GestureDrag::new();
+        let (weak, st) = (Rc::downgrade(self), start.clone());
+        g.connect_drag_begin(move |g, _, _| {
+            let Some(i) = weak.upgrade() else { return };
+            let pointer = x11::Window::of(&i.win).and_then(|x| x.pointer());
+            st.set(pointer.zip(i.at.get()));
+            if let Some(w) = g.widget() {
+                w.set_cursor_from_name(Some("grabbing"));
+            }
+        });
+        let (weak, st) = (Rc::downgrade(self), start.clone());
+        g.connect_drag_update(move |_, _, _| {
+            let (Some(i), Some((from, at))) = (weak.upgrade(), st.get()) else { return };
+            let (Some(p), Some(s)) = (x11::Window::of(&i.win).and_then(|x| x.pointer()), i.win.surface()) else { return };
+            let k = s.scale_factor();
+            let d = s.display();
+            // The monitor under the pointer, so that it can be carried to another one.
+            let Some(m) = x11::monitor_at(&d, p.0 / k, p.1 / k).or_else(|| x11::monitor(&d, None)) else { return };
+            let (x, y) = ((at.0 + p.0 - from.0) / k, (at.1 + p.1 - from.1) / k);
+            let (w, h) = i.size();
+            *i.place.borrow_mut() = Place::at(x, y, x11::workarea(&m), w, h, m.connector().map(|c| c.to_string()));
+            i.place();
+        });
+        let weak = Rc::downgrade(self);
+        g.connect_drag_end(move |g, _, _| {
+            if let Some(w) = g.widget() {
+                w.set_cursor_from_name(Some("grab"));
+            }
+            if let (Some(i), Some(_)) = (weak.upgrade(), start.take()) {
+                moved(&i.place.borrow());
+            }
+        });
+        panel.add_controller(g);
     }
 }
 
@@ -280,60 +399,38 @@ fn window(q: &VecDeque<(f64, f32)>, start: f64, end: f64) -> Vec<(f64, f32)> {
     at(start).into_iter().chain(inner).chain(at(end)).collect()
 }
 
-fn draw(i: &Inner, rows: &[Row], a: &gtk::DrawingArea, cr: &cairo::Context, w: f64) -> Result<(), cairo::Error> {
-    let (hist, snap, mut tops) = (i.hist.borrow(), i.snap.borrow(), i.tops.borrow_mut());
-    let mut texts = i.texts.borrow_mut();
+fn draw(hist: &History, r: &Row, top: &Cell<Option<f32>>, cr: &cairo::Context, w: f64, h: f64) -> Result<(), cairo::Error> {
     let end = collect::since_boot() - DELAY;
     let start = end - SPAN;
-    let (x0, w, h) = (PAD as f64, w - 2.0 * PAD as f64, ROW as f64);
-    for (n, r) in rows.iter().enumerate() {
-        let y0 = (PAD + n as i32 * (ROW + GAP)) as f64;
-        cr.save()?;
-        rounded(cr, x0, y0, w, h, 8.0);
-        cr.clip();
-        cr.set_source_rgba(0.05, 0.05, 0.07, 0.74);
-        cr.paint()?;
-        let data: Vec<(Vec<(f64, f32)>, Hue)> =
-            r.lines.iter().filter_map(|(id, hue)| Some((window(hist.series(id)?, start, end), *hue))).collect();
-        let want = r.scale.top(data.iter().flat_map(|d| &d.0).map(|p| p.1).fold(0.0, f32::max));
-        if tops.len() <= n {
-            tops.push(want);
+    let data: Vec<(Vec<(f64, f32)>, Hue)> =
+        r.lines.iter().filter_map(|(id, hue)| Some((window(hist.series(id)?, start, end), *hue))).collect();
+    let want = r.scale.top(data.iter().flat_map(|d| &d.0).map(|p| p.1).fold(0.0, f32::max));
+    let scale = top.get().map_or(want, |t| t + (want - t) * 0.3);
+    top.set(Some(scale));
+    // Room on the right for the dot that marks the present.
+    let px = |t: f64| (t - start) / SPAN * (w - 4.0);
+    let py = |v: f32| h - 3.0 - (v / scale).clamp(0.0, 1.0) as f64 * (h - 6.0);
+    for (d, hue) in &data {
+        let (Some(first), Some(last)) = (d.first(), d.last()) else { continue };
+        let (r, g, b) = hue.rgb();
+        cr.new_path();
+        for p in d {
+            cr.line_to(px(p.0), py(p.1));
         }
-        tops[n] += (want - tops[n]) * 0.3;
-        let top = tops[n].max(f32::MIN_POSITIVE);
-        // Room on the right for the dot that marks the present.
-        let px = |t: f64| x0 + (t - start) / SPAN * (w - 7.0);
-        let py = |v: f32| y0 + h - 4.0 - (v / top).clamp(0.0, 1.0) as f64 * (h - TEXT - 7.0);
-        for (d, hue) in &data {
-            let (Some(first), Some(last)) = (d.first(), d.last()) else { continue };
-            cr.new_path();
-            for p in d {
-                cr.line_to(px(p.0), py(p.1));
-            }
-            let line = cr.copy_path()?;
-            cr.line_to(px(last.0), y0 + h);
-            cr.line_to(px(first.0), y0 + h);
-            cr.close_path();
-            let (r, g, b) = hue.rgb();
-            cr.set_source_rgba(r, g, b, 0.28);
-            cr.fill()?;
-            cr.append_path(&line);
-            cr.set_source_rgb(r, g, b);
-            cr.set_line_width(2.0);
-            cr.set_line_join(cairo::LineJoin::Round);
-            cr.stroke()?;
-            cr.arc(px(last.0), py(last.1), 3.0, 0.0, std::f64::consts::TAU);
-            cr.set_source_rgb(1.0, 1.0, 1.0);
-            cr.fill()?;
-        }
-        cr.restore()?;
-        if texts.len() <= n {
-            let value = if snap.t > 0.0 { (r.text)(&snap) } else { String::new() };
-            texts.push((label(a, &r.label, false), label(a, &value, true)));
-        }
-        let (name, value) = &texts[n];
-        put(cr, name, x0 + 8.0, y0 + 3.0, 0.95);
-        put(cr, value, x0 + w - 8.0 - value.pixel_size().0 as f64, y0 + 3.0, 1.0);
+        let line = cr.copy_path()?;
+        cr.line_to(px(last.0), h);
+        cr.line_to(px(first.0), h);
+        cr.close_path();
+        cr.set_source_rgba(r, g, b, 0.22);
+        cr.fill()?;
+        cr.append_path(&line);
+        cr.set_source_rgb(r, g, b);
+        cr.set_line_width(1.8);
+        cr.set_line_join(cairo::LineJoin::Round);
+        cr.stroke()?;
+        cr.arc(px(last.0), py(last.1), 2.5, 0.0, std::f64::consts::TAU);
+        cr.set_source_rgb(1.0, 1.0, 1.0);
+        cr.fill()?;
     }
     Ok(())
 }
@@ -341,12 +438,17 @@ fn draw(i: &Inner, rows: &[Row], a: &gtk::DrawingArea, cr: &cairo::Context, w: f
 /// The few things GTK 4 no longer offers. GDK already links to Xlib.
 mod x11 {
     use gtk::{gdk, glib::translate::*, prelude::*};
-    use std::ffi::{c_int, c_long, c_ulong, c_void};
+    use std::ffi::{c_int, c_long, c_uint, c_ulong, c_void};
 
     #[link(name = "X11")]
     unsafe extern "C" {
         fn XChangeWindowAttributes(d: *mut c_void, w: c_ulong, mask: c_ulong, a: *mut Attributes) -> c_int;
         fn XMoveWindow(d: *mut c_void, w: c_ulong, x: c_int, y: c_int) -> c_int;
+        fn XDefaultRootWindow(d: *mut c_void) -> c_ulong;
+        fn XQueryPointer(
+            d: *mut c_void, w: c_ulong, root: *mut c_ulong, child: *mut c_ulong, root_x: *mut c_int, root_y: *mut c_int,
+            x: *mut c_int, y: *mut c_int, mask: *mut c_uint,
+        ) -> c_int;
         fn XFlush(d: *mut c_void) -> c_int;
     }
     // Part of libgtk-4.
@@ -397,6 +499,18 @@ mod x11 {
             unsafe { XChangeWindowAttributes(self.display, self.id, OVERRIDE_REDIRECT, &mut a) };
         }
 
+        /// Where the pointer is on the screen, in device pixels.
+        pub fn pointer(&self) -> Option<(i32, i32)> {
+            let (mut root, mut child, mut mask) = (0, 0, 0);
+            let (mut rx, mut ry, mut x, mut y) = (0, 0, 0, 0);
+            // SAFETY: every out pointer is a live local.
+            let same_screen = unsafe {
+                let w = XDefaultRootWindow(self.display);
+                XQueryPointer(self.display, w, &mut root, &mut child, &mut rx, &mut ry, &mut x, &mut y, &mut mask)
+            };
+            (same_screen != 0).then_some((rx, ry))
+        }
+
         pub fn move_to(&self, x: i32, y: i32) {
             // SAFETY: plain request on a live window.
             unsafe {
@@ -406,16 +520,29 @@ mod x11 {
         }
     }
 
-    /// The primary monitor without its panels.
-    pub fn workarea(d: &gdk::Display) -> Option<gdk::Rectangle> {
+    fn monitors(d: &gdk::Display) -> impl Iterator<Item = gdk::Monitor> {
+        let l = d.monitors();
+        (0..l.n_items()).filter_map(move |i| l.item(i).and_downcast())
+    }
+
+    /// The monitor of that name if it is connected, otherwise the primary one.
+    pub fn monitor(d: &gdk::Display, name: Option<&str>) -> Option<gdk::Monitor> {
+        let named = name.and_then(|n| monitors(d).find(|m| m.connector().as_deref() == Some(n)));
         // SAFETY: the primary monitor is borrowed or NULL; a new reference is taken.
-        let primary: Option<gdk::Monitor> =
-            unsafe { from_glib_none(gdk_x11_display_get_primary_monitor(d.to_glib_none().0)) };
-        let m = primary.or_else(|| d.monitors().item(0).and_downcast())?;
+        let primary = || unsafe { from_glib_none(gdk_x11_display_get_primary_monitor(d.to_glib_none().0)) };
+        named.or_else(primary).or_else(|| monitors(d).next())
+    }
+
+    pub fn monitor_at(d: &gdk::Display, x: i32, y: i32) -> Option<gdk::Monitor> {
+        monitors(d).find(|m| m.geometry().contains_point(x, y))
+    }
+
+    /// The monitor without its panels.
+    pub fn workarea(m: &gdk::Monitor) -> gdk::Rectangle {
         let mut r = gdk::Rectangle::new(0, 0, 0, 0);
         // SAFETY: the monitor belongs to the X11 display and the rectangle is a live local.
         unsafe { gdk_x11_monitor_get_workarea(m.to_glib_none().0, r.to_glib_none_mut().0) };
-        Some(r)
+        r
     }
 }
 
@@ -424,10 +551,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn corners_stay_inside_the_work_area() {
+    fn places_stay_inside_the_work_area() {
         let a = gdk::Rectangle::new(100, 30, 1000, 700);
-        assert_eq!(Corner::TopLeft.origin(a, 200, 150), (100 + EDGE, 30 + EDGE));
-        assert_eq!(Corner::BottomRight.origin(a, 200, 150), (1100 - 200 - EDGE, 730 - 150 - EDGE));
+        let (w, h) = (200, 150);
+        assert_eq!(Place::corner(Corner::TopLeft).origin(a, w, h), (100 + EDGE, 30 + EDGE));
+        assert_eq!(Place::corner(Corner::BottomRight).origin(a, w, h), (1100 - w - EDGE, 730 - h - EDGE));
+        for (x, y) in [(100, 30), (350, 90), (800, 40), (120, 500), (900, 580), (501, 306)] {
+            assert_eq!(Place::at(x, y, a, w, h, None).origin(a, w, h), (x, y));
+        }
+        assert_eq!(Place::at(-50, 5000, a, w, h, None).origin(a, w, h), (100, 580));
+        // Dropped near the right edge, it stays there on a smaller screen.
+        let p = Place::at(880, 40, a, w, h, None);
+        assert_eq!(p.origin(gdk::Rectangle::new(0, 0, 640, 480), w, h), (640 - w - 20, 10));
+        assert_eq!(p.origin(gdk::Rectangle::new(0, 0, 100, 100), w, h), (0, 0));
     }
 
     #[test]

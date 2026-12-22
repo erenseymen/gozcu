@@ -6,7 +6,7 @@ GNOME için süreç yöneticisi ve sistem monitörü. Rust, GTK 4 ve libadwaita 
 
 - **Zamanda geri gider.** Genel Bakış'taki bir grafiğe tıklayın: o anda işlemciyi ve belleği en çok hangi uygulamaların kullandığını görürsünüz. "Fan az önce neden coştu?" sorusunun cevabı burada. Grafikler son 10 dakikayı gösterir.
 - **Kapalıyken de kaydeder (isteğe bağlı).** Menüden "Arka Planda Kaydet"i açın: pencere kapalıyken de son 10 dakika bellekte tutulur, Gözcü'yü açtığınızda hazırdır. Diske bir şey yazılmaz.
-- **Hep göz önünde durabilir (isteğe bağlı).** Menüden "Tepsi Simgesi ve Ekranda Grafik"i açın: işlemci, bellek, disk ve ağ, bütün pencerelerin üstünde saydam bir grafikte görünür. Tıklamalar grafiğin içinden alttaki pencereye geçer; köşesini tepsi simgesinin menüsünden seçersiniz.
+- **Hep göz önünde durabilir (isteğe bağlı).** Menüden "Tepsi Simgesi ve Ekranda Grafik"i açın: işlemci, bellek, disk ve ağ, bütün pencerelerin üstünde saydam bir grafikte görünür. En çok işlemci kullanan üç programın adı da yazar. Tutup istediğiniz yere sürükleyin; isterseniz tepsi menüsünden tıklamaları alttaki pencereye geçirin.
 - **Sorunu söyler.** Yüksek kullanım tek başına sorun sayılmaz; çekirdeğin baskı verisine (PSI) bakıp programların gerçekten beklediğini görünce uyarır ve sorumlu uygulamaya götürür.
 - **Uygulamayı kapatmadan dizginler.** Bir uygulamaya CPU ve bellek sınırı koyabilir (cgroup) ya da onu tümüyle duraklatabilirsiniz.
 - **Uygulama düzeyinde düşünür.** Süreçler systemd birimlerine göre gruplanır: tarayıcının 40 süreci tek satırdır. Hizmetler ve kapsayıcılar ayrı görünümdedir.

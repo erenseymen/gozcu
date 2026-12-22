@@ -552,3 +552,6 @@ msgstr "Sol Alt"
 
 msgid "Bottom Right"
 msgstr "Sağ Alt"
+
+msgid "Let Clicks Through"
+msgstr "Tıklamaları Alttakine Geçir"

@@ -246,7 +246,8 @@ impl Item {
                 }
                 Some((Vec::<i32>::new(),).to_variant())
             }
-            "AboutToShow" => Some((false,).to_variant()),
+            // Always ask again: dragging the graph changes the menu too.
+            "AboutToShow" => Some((true,).to_variant()),
             "AboutToShowGroup" => Some((Vec::<i32>::new(), Vec::<i32>::new()).to_variant()),
             _ => None,
         }
