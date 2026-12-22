@@ -246,8 +246,9 @@ impl Item {
                 }
                 Some((Vec::<i32>::new(),).to_variant())
             }
-            // Always ask again: dragging the graph changes the menu too.
-            "AboutToShow" => Some((true,).to_variant()),
+            // Dragging the graph changes the menu too, so ask again whenever it opens. Not for a submenu, which
+            // was just read with the rest: GNOME's panel rebuilds it on every update and so closes it at once.
+            "AboutToShow" => Some((args.get::<(i32,)>()?.0 == 0,).to_variant()),
             "AboutToShowGroup" => Some((Vec::<i32>::new(), Vec::<i32>::new()).to_variant()),
             _ => None,
         }
