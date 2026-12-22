@@ -1,6 +1,6 @@
 use super::{Ctx, Page};
 use crate::actions;
-use crate::collect::proc::Proc;
+use crate::collect::{self, proc::Proc};
 use crate::fmt;
 use crate::i18n::{t, tf};
 use crate::model::{Key, Kind, Usage};
@@ -27,6 +27,8 @@ pub struct Row {
     pub io_known: bool,
     pub pid: Option<u32>,
     pub user: Rc<str>,
+    /// In clock ticks since boot; for a group, that of its oldest process.
+    pub start: u64,
     pub paused: bool,
     pub limited: bool,
 }
@@ -55,10 +57,11 @@ pub enum Col {
     Write,
     Threads,
     User,
+    Started,
     Pid,
 }
 
-const COLS: [(Col, &str, bool); 12] = [
+const COLS: [(Col, &str, bool); 13] = [
     (Col::Name, "name", true),
     (Col::Cpu, "cpu", true),
     (Col::Mem, "mem", true),
@@ -70,6 +73,7 @@ const COLS: [(Col, &str, bool); 12] = [
     (Col::Write, "write", false),
     (Col::Threads, "threads", false),
     (Col::User, "user", false),
+    (Col::Started, "started", false),
     (Col::Pid, "pid", true),
 ];
 
@@ -86,6 +90,7 @@ fn col_title(c: Col) -> String {
         Col::Write => t("Write"),
         Col::Threads => t("Threads"),
         Col::User => t("User"),
+        Col::Started => t("Started"),
         Col::Pid => t("PID"),
     }
 }
@@ -104,6 +109,7 @@ fn compare(c: Col, a: &Row, b: &Row) -> Ordering {
         Col::Write => a.total.write.total_cmp(&b.total.write),
         Col::Threads => a.total.threads.cmp(&b.total.threads),
         Col::User => a.user.cmp(&b.user),
+        Col::Started => a.start.cmp(&b.start),
         Col::Pid => a.pid.cmp(&b.pid),
     }
 }
@@ -128,6 +134,7 @@ fn cell_text(c: Col, r: &Row) -> String {
         Col::Write => io(r.usage.write),
         Col::Threads => r.usage.threads.to_string(),
         Col::User => r.user.to_string(),
+        Col::Started => fmt::moment(collect::wall_clock(r.start)),
         Col::Pid => r.pid.map_or(String::new(), |p| p.to_string()),
     }
 }
@@ -201,6 +208,7 @@ fn proc_row(p: &Proc, depth: u32) -> Row {
         io_known: p.read.is_some() || p.kernel,
         pid: Some(p.pid),
         user: p.user.as_ref().into(),
+        start: p.start,
         paused: p.state == 'T',
         limited: false,
     }
@@ -385,7 +393,7 @@ impl ProcList {
         let mut title = self.view.first_child().and_then(|h| h.first_child());
         for (c, _, _) in COLS {
             let Some(w) = title else { break };
-            if !matches!(c, Col::Name | Col::User) {
+            if !matches!(c, Col::Name | Col::User | Col::Started) {
                 if let Some(b) = w.first_child() {
                     b.set_halign(gtk::Align::End);
                 }
@@ -427,7 +435,7 @@ impl ProcList {
             );
             b.upcast()
         } else {
-            let x = if c == Col::User { 0.0 } else { 1.0 };
+            let x = if matches!(c, Col::User | Col::Started) { 0.0 } else { 1.0 };
             gtk::Label::builder()
                 .xalign(x)
                 .css_classes(["numeric", "numeric-cell"])
@@ -741,6 +749,7 @@ impl ProcList {
                         io_known: g.procs.iter().any(|&i| snap.procs[i].read.is_some() || snap.procs[i].kernel),
                         pid: None,
                         user: first.user.as_ref().into(),
+                        start: g.procs.iter().map(|&i| snap.procs[i].start).min().unwrap_or(0),
                         paused: g.procs.iter().all(|&i| snap.procs[i].state == 'T')
                             || user_unit.clone().any(|u| actions::frozen(&u.2)),
                         limited: user_unit.clone().any(|u| actions::limits(&u.2) != Default::default()),

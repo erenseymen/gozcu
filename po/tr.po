@@ -328,6 +328,24 @@ msgstr "İş parçacığı"
 msgid "User"
 msgstr "Kullanıcı"
 
+msgid "Started"
+msgstr "Başlangıç"
+
+msgid "Today %H:%M"
+msgstr "Bugün %H:%M"
+
+msgid "Yesterday %H:%M"
+msgstr "Dün %H:%M"
+
+msgid "%a %H:%M"
+msgstr "%a %H:%M"
+
+msgid "%b %-d"
+msgstr "%-d %b"
+
+msgid "%b %-d %Y"
+msgstr "%-d %b %Y"
+
 msgid "PID"
 msgstr "PID"
 

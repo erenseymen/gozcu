@@ -55,6 +55,14 @@ pub fn since_boot() -> f64 {
     ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9
 }
 
+/// Unix time of a process start, which the kernel gives in clock ticks since boot.
+pub fn wall_clock(ticks: u64) -> f64 {
+    // SAFETY: sysconf has no preconditions.
+    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as f64;
+    let now = std::time::UNIX_EPOCH.elapsed().map_or(0.0, |d| d.as_secs_f64());
+    now - since_boot() + ticks as f64 / hz
+}
+
 impl Collector {
     /// Without `nvml`, NVIDIA cards are left out entirely.
     pub fn new(nvml: bool) -> Self {

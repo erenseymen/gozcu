@@ -1,4 +1,5 @@
 use crate::i18n::{comma_decimal, percent_first, t, tf};
+use gtk::glib;
 
 fn dec(v: f64, digits: usize) -> String {
     let s = format!("{v:.digits$}");
@@ -65,6 +66,30 @@ pub fn ago(secs: f64) -> String {
     }
 }
 
+/// A point in the past given in Unix time, shorter the closer it is.
+pub fn moment(unix: f64) -> String {
+    let at = glib::DateTime::from_unix_local(unix as i64);
+    let (Ok(at), Ok(now)) = (at, glib::DateTime::now_local()) else { return String::new() };
+    moment_from(&at, &now)
+}
+
+fn moment_from(at: &glib::DateTime, now: &glib::DateTime) -> String {
+    // Compares calendar days, not 24-hour spans.
+    let on = |days: i32| now.add_days(-days).is_ok_and(|d| d.ymd() == at.ymd());
+    let f = if on(0) {
+        t("Today %H:%M")
+    } else if on(1) {
+        t("Yesterday %H:%M")
+    } else if (2..7).any(on) {
+        t("%a %H:%M")
+    } else if at.year() == now.year() {
+        t("%b %-d")
+    } else {
+        t("%b %-d %Y")
+    };
+    at.format(&f).map(|s| s.to_string()).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,5 +104,20 @@ mod tests {
         assert_eq!(bytes(3.0 * 1024f64.powi(4)), "3.0 TiB");
         assert_eq!(percent1(9.96), "10%");
         assert_eq!(percent1(0.04), "0.0%");
+    }
+
+    #[test]
+    fn moments() {
+        let at = |y, m, d, h| glib::DateTime::from_utc(y, m, d, h, 5, 0.0).unwrap();
+        let now = at(2026, 1, 8, 1);
+        for (then, want) in [
+            (at(2026, 1, 8, 0), "Today 00:05"),
+            (at(2026, 1, 7, 23), "Yesterday 23:05"),
+            (at(2026, 1, 2, 9), "Fri 09:05"),
+            (at(2026, 1, 1, 9), "Jan 1"),
+            (at(2025, 12, 31, 9), "Dec 31 2025"),
+        ] {
+            assert_eq!(moment_from(&then, &now), want);
+        }
     }
 }
