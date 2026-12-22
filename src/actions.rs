@@ -95,6 +95,20 @@ pub fn systemctl(user: bool, args: &[&str]) -> Result<(), String> {
     run(c.args(args))
 }
 
+/// Opens the main window as an application of its own, so that it outlives whoever asked for it.
+pub fn open_window(activation_token: Option<String>) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // What /proc says after an update replaced the file.
+    let exe = exe.to_string_lossy().trim_end_matches(" (deleted)").to_string();
+    let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis());
+    let mut c = Command::new("systemd-run");
+    c.args(["--user", "--quiet", "--collect"]).arg(format!("--unit=app-{}@{now}.service", crate::APP_ID));
+    if let Some(t) = activation_token {
+        c.arg(format!("--setenv=XDG_ACTIVATION_TOKEN={t}"));
+    }
+    run(c.arg("--").arg(exe))
+}
+
 fn cg(path: &str, file: &str) -> Option<String> {
     read(format!("/sys/fs/cgroup{path}/{file}"))
 }

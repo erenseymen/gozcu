@@ -27,12 +27,13 @@ pub struct Snapshot {
 
 pub struct Collector {
     last: Option<Instant>,
-    procs: proc::ProcReader,
+    /// None when only totals are wanted; reading every process is most of the work.
+    procs: Option<(proc::ProcReader, gpu::GpuReader)>,
     sys: sys::SysReader,
-    gpu: gpu::GpuReader,
 }
 
-fn since_boot() -> f64 {
+/// The clock behind `Snapshot::t`.
+pub fn since_boot() -> f64 {
     let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: the pointer refers to a live local.
     unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut ts) };
@@ -44,10 +45,14 @@ impl Collector {
     pub fn new(nvml: bool) -> Self {
         Self {
             last: None,
-            procs: proc::ProcReader::new(),
+            procs: Some((proc::ProcReader::new(), gpu::GpuReader::new(nvml))),
             sys: sys::SysReader::new(),
-            gpu: gpu::GpuReader::new(nvml),
         }
+    }
+
+    /// No processes and no GPUs.
+    pub fn system() -> Self {
+        Self { last: None, procs: None, sys: sys::SysReader::new() }
     }
 
     pub fn sample(&mut self) -> Snapshot {
@@ -56,8 +61,10 @@ impl Collector {
         self.last = Some(now);
         let mut s = Snapshot { t: since_boot(), dt, ..Default::default() };
         self.sys.read(dt, &mut s);
-        s.procs = self.procs.read(dt, s.cpu.cores.len().max(1));
-        s.gpus = self.gpu.read(dt, &mut s.procs);
+        if let Some((procs, gpu)) = &mut self.procs {
+            s.procs = procs.read(dt, s.cpu.cores.len().max(1));
+            s.gpus = gpu.read(dt, &mut s.procs);
+        }
         s
     }
 }
@@ -68,8 +75,7 @@ pub enum Cmd {
 }
 
 /// Samples until either side hangs up.
-pub fn run(rx: Receiver<Cmd>, tx: async_channel::Sender<Box<Snapshot>>, mut every: Duration) {
-    let mut c = Collector::new(true);
+pub fn run(mut c: Collector, rx: Receiver<Cmd>, tx: async_channel::Sender<Box<Snapshot>>, mut every: Duration) {
     // Rates need two readings; take the first one immediately and throw it away.
     c.sample();
     let mut wait = Duration::from_millis(250);

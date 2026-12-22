@@ -517,5 +517,38 @@ msgstr "Bundan sonra Gözcü'yü açtığınızda son 10 dakika hazır olacak"
 msgid "Gözcü no longer records in the background"
 msgstr "Gözcü artık arka planda kaydetmiyor"
 
-msgid "Could not change background recording: {}"
-msgstr "Arka planda kayıt ayarı değiştirilemedi: {}"
+msgid "Could not change the setting: {}"
+msgstr "Ayar değiştirilemedi: {}"
+
+msgid "Tray Icon and Graph on the Screen"
+msgstr "Tepsi Simgesi ve Ekranda Grafik"
+
+msgid "The tray icon has more options for the graph"
+msgstr "Grafiğin seçenekleri tepsi simgesinin menüsünde"
+
+msgid "The tray icon and the graph are gone"
+msgstr "Tepsi simgesi ve grafik kapatıldı"
+
+msgid "Open Gözcü"
+msgstr "Gözcü'yü Aç"
+
+msgid "Graph on the Screen"
+msgstr "Ekranda Grafik"
+
+msgid "Position"
+msgstr "Konum"
+
+msgid "Turn Off Tray Mode"
+msgstr "Tepsi Modunu Kapat"
+
+msgid "Top Left"
+msgstr "Sol Üst"
+
+msgid "Top Right"
+msgstr "Sağ Üst"
+
+msgid "Bottom Left"
+msgstr "Sol Alt"
+
+msgid "Bottom Right"
+msgstr "Sağ Alt"

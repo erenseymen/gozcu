@@ -1,0 +1,11 @@
+[Unit]
+Description=Gözcü tray icon and on-screen graph
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=gozcu --tray
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

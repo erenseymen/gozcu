@@ -1,4 +1,4 @@
-mod chart;
+pub mod chart;
 mod details;
 mod devices;
 mod list;
@@ -8,7 +8,7 @@ mod overview;
 use crate::collect::{self, Cmd, Snapshot};
 use crate::i18n::{t, tf};
 use crate::model::{self, Group, History, Key, Resolver};
-use crate::{APP_ID, actions, daemon};
+use crate::{APP_ID, actions, daemon, tray};
 use adw::prelude::*;
 use chart::Chart;
 use gtk::{gdk, gio, glib};
@@ -78,8 +78,8 @@ pub struct Settings {
 }
 
 impl Settings {
-    fn load() -> Self {
-        let path = glib::user_config_dir().join("gozcu/settings.ini");
+    pub fn load(file: &str) -> Self {
+        let path = glib::user_config_dir().join("gozcu").join(file);
         let file = glib::KeyFile::new();
         let _ = file.load_from_file(&path, glib::KeyFileFlags::NONE);
         Settings { file: RefCell::new(file), path }
@@ -293,7 +293,7 @@ pub fn build(app: &adw::Application) {
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
 
-    let settings = Settings::load();
+    let settings = Settings::load("settings.ini");
     let win = adw::ApplicationWindow::builder()
         .application(app)
         .title(t("Gözcü"))
@@ -308,7 +308,7 @@ pub fn build(app: &adw::Application) {
     let every = Duration::from_secs(settings.int("interval", 2).clamp(1, 60) as u64);
     std::thread::Builder::new()
         .name("collector".into())
-        .spawn(move || collect::run(cmd_rx, tx, every))
+        .spawn(move || collect::run(collect::Collector::new(true), cmd_rx, tx, every))
         .expect("spawn collector");
 
     let toasts = adw::ToastOverlay::new();
@@ -344,6 +344,7 @@ pub fn build(app: &adw::Application) {
     }
     menu.append_submenu(Some(&t("Update Speed")), &speed);
     menu.append(Some(&t("Keep Recording in the Background")), Some("win.background"));
+    menu.append(Some(&t("Tray Icon and Graph on the Screen")), Some("win.tray"));
     let m2 = gio::Menu::new();
     m2.append(Some(&t("Keyboard Shortcuts")), Some("win.shortcuts"));
     m2.append(Some(&t("About Gözcü")), Some("win.about"));
@@ -476,7 +477,14 @@ pub fn build(app: &adw::Application) {
         a.set_state(&s.to_variant());
     });
     win.add_action(&act);
-    background_action(&ctx, &win);
+    service_action(&ctx, &win, "background", "gozcu.service", [
+        t("From now on, the last 10 minutes are there when you open Gözcü"),
+        t("Gözcü no longer records in the background"),
+    ]);
+    service_action(&ctx, &win, "tray", tray::UNIT, [
+        t("The tray icon has more options for the graph"),
+        t("The tray icon and the graph are gone"),
+    ]);
     let show_state = move |frozen: bool| {
         state.set_subtitle(&if frozen { t("Paused") } else { t("Live") });
         freeze.set_icon_name(if frozen { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" });
@@ -543,38 +551,46 @@ pub fn build(app: &adw::Application) {
     win.present();
 }
 
-/// Turns the systemd service that runs `gozcu --daemon` on and off.
-fn background_action(ctx: &Rc<Ctx>, win: &adw::ApplicationWindow) {
-    const UNIT: &str = "gozcu.service";
-    let act = gio::SimpleAction::new_stateful("background", None, &false.to_variant());
+/// A menu entry that turns one of our systemd services on and off.
+fn service_action(ctx: &Rc<Ctx>, win: &adw::ApplicationWindow, name: &str, unit: &'static str, says: [String; 2]) {
+    let act = gio::SimpleAction::new_stateful(name, None, &false.to_variant());
     act.set_enabled(false);
     let c = ctx.clone();
+    let [on_text, off_text] = says;
     act.connect_activate(move |a, _| {
         let on = !a.state().and_then(|s| s.get::<bool>()).unwrap_or(false);
         let (a, c) = (a.clone(), c.clone());
+        let done = if on { on_text.clone() } else { off_text.clone() };
         a.set_enabled(false);
         glib::spawn_future_local(async move {
             let verb = if on { "enable" } else { "disable" };
-            let r = gio::spawn_blocking(move || actions::systemctl(true, &[verb, "--now", UNIT])).await;
+            let r = gio::spawn_blocking(move || actions::systemctl(true, &[verb, "--now", unit])).await;
             match r.unwrap_or_else(|_| Err("panic".into())) {
                 Ok(()) => {
                     a.set_state(&on.to_variant());
-                    c.toast(&if on {
-                        t("From now on, the last 10 minutes are there when you open Gözcü")
-                    } else {
-                        t("Gözcü no longer records in the background")
-                    });
+                    c.toast(&done);
                 }
-                Err(e) => c.toast(&tf("Could not change background recording: {}", &[&e])),
+                Err(e) => c.toast(&tf("Could not change the setting: {}", &[&e])),
             }
             a.set_enabled(true);
         });
     });
     win.add_action(&act);
-    glib::spawn_future_local(async move {
-        let on = gio::spawn_blocking(|| actions::systemctl(true, &["is-enabled", UNIT]).is_ok()).await;
-        act.set_state(&on.unwrap_or(false).to_variant());
-        act.set_enabled(true);
+    // Asked again whenever the window gets the focus: the tray can turn itself off.
+    let a = act.clone();
+    let refresh = move || {
+        let a = a.clone();
+        glib::spawn_future_local(async move {
+            let on = gio::spawn_blocking(move || actions::systemctl(true, &["is-enabled", unit]).is_ok()).await;
+            a.set_state(&on.unwrap_or(false).to_variant());
+            a.set_enabled(true);
+        });
+    };
+    refresh();
+    win.connect_is_active_notify(move |w| {
+        if w.is_active() {
+            refresh();
+        }
     });
 }
 

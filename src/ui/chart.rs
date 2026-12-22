@@ -72,7 +72,7 @@ impl Scale {
         }
     }
 
-    fn top(self, max: f32) -> f32 {
+    pub fn top(self, max: f32) -> f32 {
         match self {
             Scale::Percent | Scale::Temp => 100.0,
             Scale::AutoPercent => [5.0, 10.0, 25.0, 50.0].into_iter().find(|s| max <= *s).unwrap_or(100.0),
