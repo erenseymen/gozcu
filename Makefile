@@ -10,12 +10,14 @@ install:
 	install -Dm644 data/$(ID).desktop $(DESTDIR)$(PREFIX)/share/applications/$(ID).desktop
 	sed -i 's|^Exec=.*|Exec=$(PREFIX)/bin/gozcu|' $(DESTDIR)$(PREFIX)/share/applications/$(ID).desktop
 	install -Dm644 data/$(ID).svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/$(ID).svg
+	install -Dm644 data/$(ID)-symbolic.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/symbolic/apps/$(ID)-symbolic.svg
 	install -Dm644 data/$(ID).metainfo.xml $(DESTDIR)$(PREFIX)/share/metainfo/$(ID).metainfo.xml
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/gozcu \
 	  $(DESTDIR)$(PREFIX)/share/applications/$(ID).desktop \
 	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/$(ID).svg \
+	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/symbolic/apps/$(ID)-symbolic.svg \
 	  $(DESTDIR)$(PREFIX)/share/metainfo/$(ID).metainfo.xml
 
 test:
