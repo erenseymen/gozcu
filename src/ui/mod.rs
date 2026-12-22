@@ -31,6 +31,8 @@ pub struct Ctx {
     pub toasts: adw::ToastOverlay,
     pub settings: Settings,
     cmd: mpsc::Sender<Cmd>,
+    /// The user changed something, so process states on a frozen display are out of date.
+    acted: Cell<bool>,
     list: OnceCell<Rc<list::ProcList>>,
     show: OnceCell<Box<dyn Fn(&str)>>,
 }
@@ -56,6 +58,7 @@ impl Ctx {
     }
 
     pub fn refresh_soon(&self) {
+        self.acted.set(true);
         let _ = self.cmd.send(Cmd::Now);
     }
 
@@ -110,8 +113,17 @@ struct SideRow {
     text: Box<dyn Fn(&Snapshot) -> String>,
 }
 
+/// What keeps being recorded behind a frozen display.
+struct Live {
+    hist: History,
+    snap: Rc<Snapshot>,
+    groups: Rc<Vec<Group>>,
+}
+
 struct Window {
     ctx: Rc<Ctx>,
+    /// Set while the display is frozen; `ctx` then holds the moment being shown.
+    live: RefCell<Option<Live>>,
     resolver: RefCell<Rc<Resolver>>,
     stack: gtk::Stack,
     side: gtk::ListBox,
@@ -193,7 +205,56 @@ impl Window {
         self.side.select_row(row.as_ref());
     }
 
+    /// Stops or restarts everything that moves. Returns whether the display is frozen now.
+    fn toggle_freeze(&self) -> bool {
+        let ctx = &self.ctx;
+        if let Some(l) = self.live.take() {
+            *ctx.hist.borrow_mut() = l.hist;
+            *ctx.snap.borrow_mut() = l.snap;
+            *ctx.groups.borrow_mut() = l.groups;
+            self.sync_devices();
+            self.redraw();
+            ctx.refresh_soon();
+            return false;
+        }
+        // Nothing to look at before the first sample.
+        if ctx.snap.borrow().procs.is_empty() {
+            return false;
+        }
+        ctx.acted.set(false);
+        *self.live.borrow_mut() = Some(Live {
+            hist: ctx.hist.borrow().clone(),
+            snap: ctx.snap.borrow().clone(),
+            groups: ctx.groups.borrow().clone(),
+        });
+        true
+    }
+
+    fn record_behind(&self, live: &mut Live, s: Snapshot) {
+        let ctx = &self.ctx;
+        let groups = model::groups(&s, &self.resolver.borrow());
+        std::mem::swap(&mut *ctx.hist.borrow_mut(), &mut live.hist);
+        ctx.hist.borrow_mut().record(&s, &groups);
+        details::record(ctx, &s);
+        std::mem::swap(&mut *ctx.hist.borrow_mut(), &mut live.hist);
+        if ctx.acted.take() {
+            // Pausing or resuming a process must flip its button and badge even now.
+            let states: HashMap<_, _> = s.procs.iter().map(|p| ((p.pid, p.start), p.state)).collect();
+            let mut shown = Snapshot::clone(&ctx.snap.borrow());
+            for p in &mut shown.procs {
+                p.state = states.get(&(p.pid, p.start)).copied().unwrap_or(p.state);
+            }
+            *ctx.snap.borrow_mut() = Rc::new(shown);
+            self.redraw();
+        }
+        live.snap = Rc::new(s);
+        live.groups = Rc::new(groups);
+    }
+
     fn on_sample(&self, s: Snapshot) {
+        if let Some(live) = self.live.borrow_mut().as_mut() {
+            return self.record_behind(live, s);
+        }
         let groups = model::groups(&s, &self.resolver.borrow());
         self.ctx.hist.borrow_mut().record(&s, &groups);
         details::record(&self.ctx, &s);
@@ -263,6 +324,7 @@ pub fn build(app: &adw::Application) {
         toasts: toasts.clone(),
         settings,
         cmd,
+        acted: Cell::new(false),
         list: OnceCell::new(),
         show: OnceCell::new(),
     });
@@ -271,7 +333,10 @@ pub fn build(app: &adw::Application) {
     let side_view = adw::ToolbarView::builder()
         .content(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&side).build())
         .build();
-    let side_bar = adw::HeaderBar::new();
+    let state = adw::WindowTitle::new(&t("Gözcü"), &t("Live"));
+    let side_bar = adw::HeaderBar::builder().title_widget(&state).build();
+    let freeze = gtk::Button::builder().action_name("win.freeze").build();
+    side_bar.pack_start(&freeze);
     let menu = gio::Menu::new();
     let speed = gio::Menu::new();
     for s in [1, 2, 5] {
@@ -293,7 +358,16 @@ pub fn build(app: &adw::Application) {
     side_view.add_top_bar(&side_bar);
 
     let stack = gtk::Stack::builder().vhomogeneous(false).hhomogeneous(false).build();
-    let content = adw::NavigationPage::builder().title(t("Overview")).child(&stack).build();
+    // At the bottom, so that nothing moves away from under the pointer when it appears.
+    let banner = adw::Banner::builder()
+        .title(t("The display is paused, recording continues"))
+        .button_label(t("Resume (P)"))
+        .css_classes(["frozen"])
+        .action_name("win.freeze")
+        .build();
+    let framed = adw::ToolbarView::builder().content(&stack).build();
+    framed.add_bottom_bar(&banner);
+    let content = adw::NavigationPage::builder().title(t("Overview")).child(&framed).build();
     let split = adw::NavigationSplitView::builder()
         .sidebar(&adw::NavigationPage::builder().title(t("Gözcü")).child(&side_view).build())
         .content(&content)
@@ -312,6 +386,7 @@ pub fn build(app: &adw::Application) {
 
     let w = Rc::new(Window {
         ctx: ctx.clone(),
+        live: Default::default(),
         resolver: RefCell::new(Rc::new(Resolver::new())),
         stack,
         side: side.clone(),
@@ -400,6 +475,34 @@ pub fn build(app: &adw::Application) {
         a.set_state(&s.to_variant());
     });
     win.add_action(&act);
+    let show_state = move |frozen: bool| {
+        state.set_subtitle(&if frozen { t("Paused") } else { t("Live") });
+        freeze.set_icon_name(if frozen { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" });
+        freeze.set_tooltip_text(Some(&if frozen { t("Resume the display (P)") } else { t("Pause the display (P)") }));
+        banner.set_revealed(frozen);
+    };
+    show_state(false);
+    let weak = Rc::downgrade(&w);
+    simple(&win, "freeze", move |_| {
+        if let Some(w) = weak.upgrade() {
+            show_state(w.toggle_freeze());
+        }
+    });
+    // Not an accelerator: that would swallow every "p" typed into the search. Captured,
+    // because the list otherwise starts a search with whatever is typed on it.
+    let k = gtk::EventControllerKey::new();
+    k.set_propagation_phase(gtk::PropagationPhase::Capture);
+    k.connect_key_pressed(|k, key, _, state| {
+        let modified = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK;
+        let Some(win) = k.widget().and_downcast::<gtk::Window>() else { return glib::Propagation::Proceed };
+        let typing = gtk::prelude::GtkWindowExt::focus(&win).is_some_and(|f| f.is::<gtk::Editable>());
+        if key.to_lower() != gdk::Key::p || state.intersects(modified) || typing {
+            return glib::Propagation::Proceed;
+        }
+        let _ = gtk::prelude::WidgetExt::activate_action(&win, "win.freeze", None);
+        glib::Propagation::Stop
+    });
+    win.add_controller(k);
     simple(&win, "about", about);
     simple(&win, "shortcuts", shortcuts);
     for (i, id) in ["overview", "list"].into_iter().enumerate() {
@@ -461,6 +564,7 @@ fn shortcuts(win: &adw::ApplicationWindow) {
     let g = adw::PreferencesGroup::new();
     for (k, s) in [
         ("Ctrl+F", t("Search")),
+        ("P", t("Pause or resume the display")),
         ("Alt+1 / Alt+2", t("Overview / list")),
         ("← →", t("Collapse or expand a row; move through time on a chart")),
         ("Enter", t("Details")),
@@ -478,7 +582,7 @@ fn shortcuts(win: &adw::ApplicationWindow) {
     adw::Dialog::builder()
         .title(t("Keyboard Shortcuts"))
         .content_width(440)
-        .content_height(480)
+        .content_height(540)
         .child(&v)
         .build()
         .present(Some(win));

@@ -10,6 +10,7 @@ GNOME için süreç yöneticisi ve sistem monitörü. Rust, GTK 4 ve libadwaita 
 - **Uygulama düzeyinde düşünür.** Süreçler systemd birimlerine göre gruplanır: tarayıcının 40 süreci tek satırdır. Hizmetler ve kapsayıcılar ayrı görünümdedir.
 - **Portu arar.** Aramaya `:8080` yazın, o portu dinleyen süreci bulun.
 - **Tıklarken kaymaz.** İmleç listenin üzerinde hareket ederken satırların sırası sabit kalır.
+- **Durur, bekler.** `P` ekrandaki her şeyi dondurur, yeniden `P` canlıya döner. Kayıt arkada sürer, grafiklerde boşluk kalmaz.
 - **Dizüstünü yormaz.** Uyuyan NVIDIA GPU'yu uyandırmaz; pencere gizliyken seyrek örnekler.
 - **Yanlış süreci öldürmez.** Sinyaller pidfd ile ve başlangıç zamanı doğrulanarak gönderilir.
 

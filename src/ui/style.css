@@ -16,3 +16,4 @@
 .calm image.sev { color: var(--success-color); }
 .bar-cpu progress { background: #338ced; }
 .bar-mem progress { background: #8a74ea; }
+.frozen > revealer > widget { background: var(--accent-bg-color); color: var(--accent-fg-color); }

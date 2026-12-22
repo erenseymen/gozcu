@@ -246,13 +246,14 @@ pub fn groups(snap: &Snapshot, res: &Resolver) -> Vec<Group> {
 pub const KEEP_SECS: f64 = 600.0;
 
 /// One moment that can be revisited from the overview.
+#[derive(Clone)]
 pub struct Moment {
     pub t: f64,
     pub cpu: Vec<(Rc<str>, Key, f32)>,
     pub mem: Vec<(Rc<str>, Key, u64)>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct History {
     pub now: f64,
     series: HashMap<String, VecDeque<(f64, f32)>>,

@@ -489,3 +489,21 @@ msgstr "Dinlediği portlar"
 
 msgid "and {} more"
 msgstr "ve {} tane daha"
+
+msgid "Live"
+msgstr "Canlı"
+
+msgid "The display is paused, recording continues"
+msgstr "Görüntü duraklatıldı, kayıt sürüyor"
+
+msgid "Resume (P)"
+msgstr "Sürdür (P)"
+
+msgid "Pause the display (P)"
+msgstr "Görüntüyü duraklat (P)"
+
+msgid "Resume the display (P)"
+msgstr "Görüntüyü sürdür (P)"
+
+msgid "Pause or resume the display"
+msgstr "Görüntüyü duraklat veya sürdür"
