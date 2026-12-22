@@ -1,3 +1,5 @@
+**Türkçe** | [English](README.en.md)
+
 # Gözcü
 
 GNOME için süreç yöneticisi ve sistem monitörü. Rust, GTK 4 ve libadwaita ile yazıldı; arayüz Türkçe ve İngilizce.
