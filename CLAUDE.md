@@ -2,9 +2,13 @@
 
 ## Commands
 - `make build && make install` - release build, then copy to `~/.local`; `install` never compiles, so build first
-- `cargo test` - debug profile; a cold build takes over a minute, the 18 tests themselves under a second
+- `systemctl --user daemon-reload && systemctl --user try-restart gozcu gozcu-tray` - after `make install`; running services keep the old binary until then
+- `cargo test` - debug profile; a cold build takes over a minute, the tests themselves under a second
 - `gapplication action io.github.erenseymen.gozcu shot "'/abs/path.png'"` - screenshot the running window (debug builds only; more actions in `debug_actions`, `src/ui/mod.rs`)
+- Check names and grouping as text: run `target/debug/gozcu`, then the same `gapplication action …` with `page "'list'"` and `dump "'/abs/path'"`
+- `gdbus call --session -d io.github.erenseymen.gozcu.Tray -o /StatusNotifierItem/Menu -m com.canonical.dbusmenu.GetLayout 0 -- -1 '[]'` - print the tray menu
 
 ## Rules
 - UI strings: write in English inside `t("…")`, `tf("… {}", …)` or `N_("…")` and add the Turkish to `po/tr.po` with the same number of `{}`; a test fails otherwise
 - No GTK in `src/collect/`: it runs on its own thread
+- Tray menu: GNOME's AppIndicator extension rebuilds (and closes) an open submenu on every layout update, so never trigger one while a submenu opens
