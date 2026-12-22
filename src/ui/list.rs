@@ -173,14 +173,13 @@ pub struct ProcList {
     menu: gtk::PopoverMenu,
 }
 
-fn matches(p: &Proc, q: &str, ports: Option<&HashSet<u32>>) -> bool {
+/// Every word of the query must match, each in any field. `group` is the lowercase name of the group being listed.
+fn matches(p: &Proc, group: &str, q: &str, ports: Option<&HashSet<u32>>) -> bool {
     if let Some(ports) = ports {
         return ports.contains(&p.pid);
     }
-    p.name.to_lowercase().contains(q)
-        || p.cmd.to_lowercase().contains(q)
-        || p.user.to_lowercase() == q
-        || p.pid.to_string() == q
+    let (name, cmd, user, pid) = (p.name.to_lowercase(), p.cmd.to_lowercase(), p.user.to_lowercase(), p.pid.to_string());
+    q.split_whitespace().all(|w| group.contains(w) || name.contains(w) || cmd.contains(w) || user == w || pid == w)
 }
 
 fn is_kthreadd(k: &Key) -> bool {
@@ -677,7 +676,7 @@ impl ProcList {
         let groups = self.ctx.groups.borrow().clone();
         let q = self.query.borrow().clone();
         let ports = self.ports.borrow();
-        let hit = |p: &Proc| q.is_empty() || matches(p, &q, ports.as_ref());
+        let hit = |p: &Proc| q.is_empty() || matches(p, "", &q, ports.as_ref());
         let (col, desc) = self.sort.get();
         let order = |a: &Row, b: &Row| {
             if let Some(h) = held {
@@ -697,12 +696,13 @@ impl ProcList {
                 let open = self.expanded.borrow();
                 let mut top: Vec<(Row, Vec<Row>)> = Vec::new();
                 for g in groups.iter().filter(|g| g.kind == kind) {
-                    let by_name = q.is_empty() || (ports.is_none() && g.name.to_lowercase().contains(&q));
+                    let group = g.name.to_lowercase();
+                    let by_name = q.is_empty() || (ports.is_none() && q.split_whitespace().all(|w| group.contains(w)));
                     let mut kids: Vec<Row> = g
                         .procs
                         .iter()
                         .map(|&i| &snap.procs[i])
-                        .filter(|p| by_name || hit(p))
+                        .filter(|p| by_name || matches(p, &group, &q, ports.as_ref()))
                         .map(|p| proc_row(p, 1))
                         .collect();
                     if kids.is_empty() {
@@ -898,5 +898,42 @@ impl Page for ProcList {
     }
     fn update(&self, _: &Rc<Ctx>) {
         self.rebuild();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_word_must_match() {
+        let p = Proc {
+            pid: 42,
+            ppid: 1,
+            start: 1,
+            name: "tv-remote".into(),
+            cmd: "/usr/bin/python /app/bin/tv-remote".into(),
+            exe: "".into(),
+            cgroup: "".into(),
+            user: "eren".into(),
+            state: 'S',
+            nice: 0,
+            threads: 1,
+            cpu: 0.0,
+            mem: 0,
+            swap: 0,
+            read: None,
+            write: None,
+            gpu: 0.0,
+            vram: 0,
+            kernel: false,
+        };
+        for q in ["tv remote", "remote  tv", "tv-remote", "python eren 42"] {
+            assert!(matches(&p, "", q, None), "{q}");
+        }
+        for q in ["tv firefox", "tv 4"] {
+            assert!(!matches(&p, "", q, None), "{q}");
+        }
+        assert!(matches(&p, "living room", "room python", None));
     }
 }
