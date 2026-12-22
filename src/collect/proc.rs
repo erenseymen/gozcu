@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Proc {
     pub pid: u32,
     pub ppid: u32,
@@ -263,6 +263,11 @@ impl TopReader {
         // SAFETY: sysconf has no preconditions.
         let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as f64;
         Self { last: None, ticks: HashMap::new(), skip: HashSet::new(), round: 0, hz }
+    }
+
+    /// Everything seen by the last reading, with nothing but the identity filled in.
+    pub fn programs(&self) -> Vec<Proc> {
+        self.ticks.iter().map(|(&pid, &(_, start))| Proc { pid, start, ..Default::default() }).collect()
     }
 
     /// The busiest programs by name, processes of the same name added up. Shares of the whole machine.

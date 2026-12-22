@@ -77,6 +77,8 @@ pub struct GpuReader {
     nvml_failed: bool,
     nv_last: HashMap<String, (Gpu, Vec<(u32, f32, u64)>)>,
     nv_idle: u32,
+    /// An idle NVIDIA GPU that programs hold open is read once in this many rounds.
+    pub idle_every: u64,
     round: u64,
     /// fdinfo files known to belong to a DRM device, per (pid, start).
     fds: HashMap<(u32, u64), Vec<String>>,
@@ -137,6 +139,7 @@ impl GpuReader {
             nvml_failed: false,
             nv_last: HashMap::new(),
             nv_idle: 0,
+            idle_every: 5,
             round: 0,
             fds: HashMap::new(),
             busy: HashMap::new(),
@@ -164,7 +167,7 @@ impl GpuReader {
                 if self.nv_idle > 15 {
                     let last = self.nv_last.get(&c.pci);
                     // With a client attached it stays powered anyway; just save our own time.
-                    let every = if last.is_some_and(|l| l.1.is_empty()) { 30 } else { 5 };
+                    let every = if last.is_some_and(|l| l.1.is_empty()) { 30 } else { self.idle_every };
                     if let (Some((last, _)), true) = (last, round % every != 0) {
                         out.push(last.clone());
                         continue;
@@ -185,6 +188,10 @@ impl GpuReader {
                         }
                     }
                     g = n.clone();
+                    if self.nv_idle > 15 && per.is_empty() {
+                        // We are the only one left; an open handle would keep it powered.
+                        self.nvml = None;
+                    }
                     self.nv_last.insert(pci, (n, per));
                 }
             } else {
@@ -297,6 +304,15 @@ struct Nvml {
 }
 // SAFETY: NVML is documented as thread-safe and the handles are only used from one thread at a time.
 unsafe impl Send for Nvml {}
+
+impl Drop for Nvml {
+    fn drop(&mut self) {
+        if let Some(f) = self.sym::<unsafe extern "C" fn() -> c_int>("nvmlShutdown") {
+            // SAFETY: matches nvml.h; the device handles go away together with self.
+            unsafe { f() };
+        }
+    }
+}
 
 impl Nvml {
     fn sym<T: Copy>(&self, name: &str) -> Option<T> {
@@ -417,5 +433,20 @@ mod tests {
         assert_eq!(c.mem, (2 << 20) + 4096);
         assert_eq!((c.engines["render"], c.engines["video"]), (5000, 400));
         assert!(parse_fdinfo("pos: 0\nflags: 1").is_none());
+    }
+
+    /// Passes trivially on machines without an NVIDIA GPU.
+    #[test]
+    fn nvml_lets_go_of_the_device_and_can_be_opened_again() {
+        let handles = || {
+            let fds = std::fs::read_dir("/proc/self/fd").unwrap().flatten();
+            fds.filter(|e| std::fs::read_link(e.path()).is_ok_and(|l| l.starts_with("/dev/nvidia0"))).count()
+        };
+        for _ in 0..2 {
+            let Some(n) = Nvml::open() else { return };
+            assert!(handles() > 0);
+            drop(n);
+            assert_eq!(handles(), 0);
+        }
     }
 }

@@ -30,11 +30,19 @@ pub struct Snapshot {
 /// How many of the busiest programs to name.
 pub const TOP: usize = 3;
 
+/// Reads processes only as far as the names of the busiest and the load of the GPUs require.
+struct Light {
+    procs: proc::TopReader,
+    gpu: gpu::GpuReader,
+    top: Vec<(String, f32)>,
+    last: Option<Instant>,
+}
+
 pub struct Collector {
     last: Option<Instant>,
     /// None when only totals are wanted; reading every process is most of the work.
     procs: Option<(proc::ProcReader, gpu::GpuReader)>,
-    top: Option<(proc::TopReader, Vec<(String, f32)>)>,
+    light: Option<Light>,
     round: u64,
     sys: sys::SysReader,
 }
@@ -53,15 +61,18 @@ impl Collector {
         Self {
             last: None,
             procs: Some((proc::ProcReader::new(), gpu::GpuReader::new(nvml))),
-            top: None,
+            light: None,
             round: 0,
             sys: sys::SysReader::new(),
         }
     }
 
-    /// Totals and the names of the busiest programs, but no GPUs.
+    /// Totals, the names of the busiest programs, and GPUs in every other sample.
     pub fn system() -> Self {
-        Self { last: None, procs: None, top: Some((proc::TopReader::new(), vec![])), round: 0, sys: sys::SysReader::new() }
+        let mut gpu = gpu::GpuReader::new(true);
+        gpu.idle_every = 2;
+        let light = Light { procs: proc::TopReader::new(), gpu, top: vec![], last: None };
+        Self { last: None, procs: None, light: Some(light), round: 0, sys: sys::SysReader::new() }
     }
 
     pub fn sample(&mut self) -> Snapshot {
@@ -74,12 +85,14 @@ impl Collector {
             s.procs = procs.read(dt, s.cpu.cores.len().max(1));
             s.gpus = gpu.read(dt, &mut s.procs);
         }
-        if let Some((reader, last)) = &mut self.top {
+        if let Some(l) = &mut self.light {
             // Every other time: cheaper, and names that change each second cannot be read.
             if self.round < 2 || self.round % 2 == 0 {
-                *last = reader.read(s.cpu.cores.len(), TOP);
+                l.top = l.procs.read(s.cpu.cores.len(), TOP);
+                let dt = l.last.replace(now).map_or(0.0, |l| (now - l).as_secs_f64());
+                s.gpus = l.gpu.read(dt, &mut l.procs.programs());
             }
-            s.top = last.clone();
+            s.top = l.top.clone();
         }
         self.round += 1;
         s

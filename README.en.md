@@ -8,7 +8,7 @@ A process manager and system monitor for GNOME, written in Rust with GTK 4 and l
 
 - **It goes back in time.** Click a chart in the Overview to see which apps were using the most CPU and memory at that moment. This is where you find out why the fan spun up a minute ago. Charts cover the last 10 minutes.
 - **It can record while closed (optional).** Turn on "Keep Recording in the Background" in the menu: the last 10 minutes are kept in memory even when the window is closed, ready when you open Gözcü. Nothing is written to disk.
-- **It can stay in sight (optional).** Turn on "Tray Icon and Graph on the Screen" in the menu: CPU, memory, disk and network appear in a transparent graph on top of all windows, along with the names of the three programs using the most CPU. Drag it wherever you like, or use the tray menu to let clicks pass through to the window below.
+- **It can stay in sight (optional).** Turn on "Tray Icon and Graph on the Screen" in the menu: CPU, every GPU, memory, disk and network appear in a transparent graph on top of all windows, along with the names of the three programs using the most CPU. Drag it wherever you like, or use the tray menu to let clicks pass through to the window below.
 - **It tells you what is wrong.** High usage alone is not treated as a problem. Gözcü reads the kernel's pressure data (PSI), warns you when programs are actually waiting, and takes you to the app responsible.
 - **It reins in an app without closing it.** Set CPU and memory limits on an app (cgroups), or pause it entirely.
 - **It thinks in apps.** Processes are grouped by systemd unit, so a browser's 40 processes are a single row. Services and containers have their own views.

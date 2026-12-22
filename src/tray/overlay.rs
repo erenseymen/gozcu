@@ -15,8 +15,6 @@ use std::time::Duration;
 const EVERY: Duration = Duration::from_secs(1);
 /// The line creeps about four pixels per second, so this still moves it by less than half a pixel.
 const FRAME: Duration = Duration::from_millis(100);
-/// The graph runs this many seconds late, so that the next sample is there before it is drawn.
-const DELAY: f64 = 1.25;
 const SPAN: f64 = 60.0;
 const WIDTH: i32 = 230;
 /// Height of one graph.
@@ -111,44 +109,62 @@ impl Place {
 
 struct Row {
     label: String,
-    lines: &'static [(&'static str, Hue)],
+    lines: Vec<(String, Hue)>,
     scale: Scale,
-    text: fn(&Snapshot) -> String,
+    /// Seconds that the graph runs late, so that the next sample is there before it is drawn.
+    delay: f64,
+    /// None when this sample says nothing about it.
+    text: Box<dyn Fn(&Snapshot) -> Option<String>>,
 }
 
-fn rows() -> [Row; 4] {
-    [
-        Row {
-            label: t("CPU"),
-            lines: &[("cpu", Hue::Blue)],
+fn percent_and_temp(v: f32, temp: Option<f32>) -> String {
+    format!("{}{}", temp.map(|v| format!("{}  ", fmt::temp(v))).unwrap_or_default(), fmt::percent(v))
+}
+
+/// The processor comes first: the names of the busiest programs go below it.
+fn rows(s: &Snapshot) -> Vec<Row> {
+    let row = |label, lines: &[(&str, Hue)], scale, text: fn(&Snapshot) -> String| Row {
+        label,
+        lines: lines.iter().map(|l| (l.0.to_string(), l.1)).collect(),
+        scale,
+        delay: 1.25,
+        text: Box::new(move |s| Some(text(s))),
+    };
+    let mut v = vec![row(t("CPU"), &[("cpu", Hue::Blue)], Scale::AutoPercent, |s| {
+        percent_and_temp(s.cpu.usage, s.cpu.temp)
+    })];
+    for g in &s.gpus {
+        let id = g.pci.clone();
+        v.push(Row {
+            label: if s.gpus.len() > 1 { format!("GPU · {}", g.vendor) } else { "GPU".into() },
+            lines: vec![(format!("gpu.{id}"), Hue::Green)],
             scale: Scale::AutoPercent,
-            text: |s| {
-                let temp = s.cpu.temp.map(|v| format!("{}  ", fmt::temp(v))).unwrap_or_default();
-                format!("{temp}{}", fmt::percent(s.cpu.usage))
-            },
-        },
-        Row {
-            label: t("Memory"),
-            lines: &[("mem", Hue::Violet)],
-            scale: Scale::Percent,
-            text: |s| fmt::percent(s.mem.used() as f32 / s.mem.total.max(1) as f32 * 100.0),
-        },
-        Row {
-            label: t("Disk"),
-            lines: &[("disk.r", Hue::Orange), ("disk.w", Hue::Blue)],
-            scale: Scale::Rate,
-            text: |s| fmt::rate(s.disks.iter().map(|d| d.read + d.write).sum()),
-        },
-        Row {
-            label: t("Network"),
-            lines: &[("net.rx", Hue::Aqua), ("net.tx", Hue::Orange)],
-            scale: Scale::Rate,
-            text: |s| {
-                let (rx, tx) = s.nets.iter().fold((0.0, 0.0), |a, n| (a.0 + n.rx, a.1 + n.tx));
-                format!("↓ {}  ↑ {}", fmt::rate(rx), fmt::rate(tx))
-            },
-        },
-    ]
+            // Only every other sample has them.
+            delay: 2.35,
+            text: Box::new(move |s| {
+                let g = s.gpus.iter().find(|g| g.pci == id)?;
+                Some(if g.asleep { t("Asleep") } else { percent_and_temp(g.usage, g.temp) })
+            }),
+        });
+    }
+    v.push(row(t("Memory"), &[("mem", Hue::Violet)], Scale::Percent, |s| {
+        fmt::percent(s.mem.used() as f32 / s.mem.total.max(1) as f32 * 100.0)
+    }));
+    v.push(row(t("Disk"), &[("disk.r", Hue::Orange), ("disk.w", Hue::Blue)], Scale::Rate, |s| {
+        fmt::rate(s.disks.iter().map(|d| d.read + d.write).sum())
+    }));
+    v.push(row(t("Network"), &[("net.rx", Hue::Aqua), ("net.tx", Hue::Orange)], Scale::Rate, |s| {
+        let (rx, tx) = s.nets.iter().fold((0.0, 0.0), |a, n| (a.0 + n.rx, a.1 + n.tx));
+        format!("↓ {}  ↑ {}", fmt::rate(rx), fmt::rate(tx))
+    }));
+    v
+}
+
+/// A row on the screen.
+struct Shown {
+    row: Rc<Row>,
+    graph: gtk::DrawingArea,
+    value: gtk::Label,
 }
 
 struct Inner {
@@ -158,9 +174,10 @@ struct Inner {
     /// Position last asked for, in device pixels.
     at: Cell<Option<(i32, i32)>>,
     hist: RefCell<History>,
-    graphs: Vec<gtk::DrawingArea>,
-    values: Vec<gtk::Label>,
-    programs: Vec<(gtk::Label, gtk::Label)>,
+    panel: gtk::Box,
+    /// Empty until the first sample tells which GPUs there are.
+    rows: RefCell<Vec<Shown>>,
+    programs: RefCell<Vec<(gtk::Label, gtk::Label)>>,
 }
 
 pub struct Overlay {
@@ -216,50 +233,16 @@ impl Overlay {
             .css_classes(["gozcu-overlay"])
             .child(&panel)
             .build();
-        let rows = Rc::new(rows());
-        let (mut graphs, mut values, mut programs) = (vec![], vec![], vec![]);
-        for (n, r) in rows.iter().enumerate() {
-            let (line, name, value) = text_line();
-            name.set_label(&r.label);
-            if n > 0 {
-                line.set_margin_top(5);
-            }
-            // Areas of their own: a frame of the animation then repaints nothing but the graphs.
-            let area = gtk::DrawingArea::builder().content_height(GRAPH).build();
-            panel.append(&line);
-            panel.append(&area);
-            graphs.push(area);
-            values.push(value);
-            if n == 0 {
-                for _ in 0..TOP {
-                    let (line, name, value) = text_line();
-                    line.add_css_class("program");
-                    panel.append(&line);
-                    programs.push((name, value));
-                }
-            }
-        }
         let inner = Rc::new(Inner {
             win: win.clone(),
             place: RefCell::new(place),
             click_through: Cell::new(click_through),
             at: Default::default(),
             hist: Default::default(),
-            graphs,
-            values,
-            programs,
+            panel: panel.clone(),
+            rows: Default::default(),
+            programs: Default::default(),
         });
-        for (n, area) in inner.graphs.iter().enumerate() {
-            let (weak, rows) = (Rc::downgrade(&inner), rows.clone());
-            // Glides to a new scale instead of jumping.
-            let top = Cell::new(None);
-            area.set_draw_func(move |_, cr, w, h| {
-                if let Some(i) = weak.upgrade() {
-                    let _ = draw(&i.hist.borrow(), &rows[n], &top, cr, w as f64, h as f64);
-                }
-            });
-        }
-
         win.connect_realize(|w| {
             if let Some(x) = x11::Window::of(w) {
                 x.bypass_window_manager();
@@ -276,7 +259,7 @@ impl Overlay {
         let weak = Rc::downgrade(&inner);
         glib::timeout_add_local(FRAME, move || match weak.upgrade() {
             Some(i) => {
-                i.graphs.iter().for_each(|a| a.queue_draw());
+                i.rows.borrow().iter().for_each(|r| r.graph.queue_draw());
                 glib::ControlFlow::Continue
             }
             None => glib::ControlFlow::Break,
@@ -297,19 +280,27 @@ impl Overlay {
                     *i.hist.borrow_mut() = h;
                 }
                 i.hist.borrow_mut().record(&s, &[]);
-                for (l, r) in i.values.iter().zip(rows.iter()) {
-                    l.set_label(&(r.text)(&s));
+                let first = i.rows.borrow().is_empty();
+                if first {
+                    i.fill(&s);
                 }
-                for (n, (name, value)) in i.programs.iter().enumerate() {
+                for r in i.rows.borrow().iter() {
+                    if let Some(v) = (r.row.text)(&s) {
+                        r.value.set_label(&v);
+                    }
+                }
+                for (n, (name, value)) in i.programs.borrow().iter().enumerate() {
                     let p = s.top.get(n);
                     name.set_label(p.map_or("", |p| &p.0));
                     value.set_label(&p.map_or(String::new(), |p| fmt::percent1(p.1)));
+                }
+                if first {
+                    i.win.present();
                 }
                 // Follows monitors and panels that come, go or change size.
                 i.place();
             }
         });
-        win.present();
         Overlay { inner, _cmd: cmd }
     }
 
@@ -325,6 +316,38 @@ impl Overlay {
 }
 
 impl Inner {
+    /// Areas of their own for the graphs: a frame of the animation then repaints nothing else.
+    fn fill(self: &Rc<Self>, s: &Snapshot) {
+        for (n, row) in rows(s).into_iter().enumerate() {
+            let (line, name, value) = text_line();
+            name.set_label(&row.label);
+            if n > 0 {
+                line.set_margin_top(5);
+            }
+            let graph = gtk::DrawingArea::builder().content_height(GRAPH).build();
+            let row = Rc::new(row);
+            let (weak, r) = (Rc::downgrade(self), row.clone());
+            // Glides to a new scale instead of jumping.
+            let top = Cell::new(None);
+            graph.set_draw_func(move |_, cr, w, h| {
+                if let Some(i) = weak.upgrade() {
+                    let _ = draw(&i.hist.borrow(), &r, &top, cr, w as f64, h as f64);
+                }
+            });
+            self.panel.append(&line);
+            self.panel.append(&graph);
+            self.rows.borrow_mut().push(Shown { row, graph, value });
+            if n == 0 {
+                for _ in 0..TOP {
+                    let (line, name, value) = text_line();
+                    line.add_css_class("program");
+                    self.panel.append(&line);
+                    self.programs.borrow_mut().push((name, value));
+                }
+            }
+        }
+    }
+
     fn size(&self) -> (i32, i32) {
         (self.win.width(), self.win.height())
     }
@@ -400,7 +423,7 @@ fn window(q: &VecDeque<(f64, f32)>, start: f64, end: f64) -> Vec<(f64, f32)> {
 }
 
 fn draw(hist: &History, r: &Row, top: &Cell<Option<f32>>, cr: &cairo::Context, w: f64, h: f64) -> Result<(), cairo::Error> {
-    let end = collect::since_boot() - DELAY;
+    let end = collect::since_boot() - r.delay;
     let start = end - SPAN;
     let data: Vec<(Vec<(f64, f32)>, Hue)> =
         r.lines.iter().filter_map(|(id, hue)| Some((window(hist.series(id)?, start, end), *hue))).collect();
