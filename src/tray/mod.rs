@@ -117,6 +117,18 @@ fn save(s: &Settings, p: &Place) {
     s.set("monitor", p.monitor.as_deref().unwrap_or(""));
 }
 
+/// Takes the font from GNOME itself, as GTK does on Wayland. On X11 it asks an XSETTINGS service, and
+/// draws in its own default font while there is none.
+fn use_system_font() {
+    const SCHEMA: &str = "org.gnome.desktop.interface";
+    // Elsewhere the schema may be installed without anyone keeping it up to date.
+    let gnome = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|d| d == "GNOME"));
+    let known = gio::SettingsSchemaSource::default().and_then(|s| s.lookup(SCHEMA, true)).is_some_and(|s| s.has_key("font-name"));
+    let (true, true, Some(gtk)) = (gnome, known, gtk::Settings::default()) else { return };
+    // The binding keeps the settings object alive and follows later changes.
+    gio::Settings::new(SCHEMA).bind("font-name", &gtk, "gtk-font-name").get_only().build();
+}
+
 pub fn run() -> glib::ExitCode {
     gdk::set_allowed_backends("x11");
     // SAFETY: no other thread is running yet. Four small graphs do not need a GPU context.
@@ -126,6 +138,7 @@ pub fn run() -> glib::ExitCode {
     app.connect_activate(|_| {});
     app.connect_startup(|app| {
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
+        use_system_font();
         let tray = Rc::new(Tray { app: app.clone(), settings: Rc::new(Settings::load("tray.ini")), overlay: Default::default() });
         tray.show_graph(tray.settings.int("graph", 1) != 0);
         let Some(bus) = app.dbus_connection() else {
