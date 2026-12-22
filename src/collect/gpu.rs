@@ -128,9 +128,11 @@ fn find_cards() -> Vec<Card> {
 }
 
 impl GpuReader {
-    pub fn new() -> Self {
+    pub fn new(nvml: bool) -> Self {
+        let mut cards = find_cards();
+        cards.retain(|c| nvml || c.vendor != "NVIDIA");
         Self {
-            cards: find_cards(),
+            cards,
             nvml: None,
             nvml_failed: false,
             nv_last: HashMap::new(),

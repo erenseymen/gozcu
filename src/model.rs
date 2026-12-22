@@ -3,7 +3,7 @@ use crate::collect::proc::{Owner, Proc, owner, unit_of};
 use crate::collect::{Snapshot, sys::SensorKind};
 use crate::fmt;
 use crate::i18n::{t, tf};
-use gtk::{gio, prelude::*};
+use gtk::{gio, glib, prelude::*};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
@@ -262,7 +262,65 @@ pub struct History {
     hogs: HashMap<Key, f64>,
 }
 
+/// Raise whenever `Packed` changes: a daemon started before an update may still be running.
+const FORMAT: u32 = 1;
+type Ranking<T> = Vec<(String, String, T)>;
+/// Format, now, series, moments, hogs.
+type Packed = (
+    u32,
+    f64,
+    Vec<(String, Vec<(f64, f64)>)>,
+    Vec<(f64, Ranking<f64>, Ranking<u64>)>,
+    Vec<(u32, u64, f64)>,
+);
+
 impl History {
+    pub fn to_bytes(&self) -> glib::Bytes {
+        fn pack<T, U>(v: &[(Rc<str>, Key, T)], f: impl Fn(&T) -> U) -> Ranking<U> {
+            v.iter()
+                .filter_map(|(n, k, v)| match k {
+                    Key::Group(k) => Some((n.to_string(), k.to_string(), f(v))),
+                    Key::Proc(..) => None,
+                })
+                .collect()
+        }
+        let p: Packed = (
+            FORMAT,
+            self.now,
+            self.series.iter().map(|(k, q)| (k.clone(), q.iter().map(|p| (p.0, p.1 as f64)).collect())).collect(),
+            self.moments.iter().map(|m| (m.t, pack(&m.cpu, |v| *v as f64), pack(&m.mem, |v| *v))).collect(),
+            self.hogs
+                .iter()
+                .filter_map(|(k, secs)| match k {
+                    Key::Proc(pid, start) => Some((*pid, *start, *secs)),
+                    Key::Group(_) => None,
+                })
+                .collect(),
+        );
+        p.to_variant().data_as_bytes()
+    }
+
+    /// None if the bytes are damaged or come from another version.
+    pub fn from_bytes(b: Vec<u8>) -> Option<Self> {
+        fn unpack<T, U>(v: Ranking<T>, f: impl Fn(T) -> U) -> Vec<(Rc<str>, Key, U)> {
+            v.into_iter().map(|(n, k, v)| (n.into(), Key::Group(k.into()), f(v))).collect()
+        }
+        let v = glib::Variant::from_data::<Packed, _>(b);
+        if !v.is_normal_form() {
+            return None;
+        }
+        let (format, now, series, moments, hogs) = v.get::<Packed>()?;
+        (format == FORMAT).then(|| History {
+            now,
+            series: series.into_iter().map(|(k, q)| (k, q.into_iter().map(|p| (p.0, p.1 as f32)).collect())).collect(),
+            moments: moments
+                .into_iter()
+                .map(|(t, c, m)| Moment { t, cpu: unpack(c, |v| v as f32), mem: unpack(m, |v| v) })
+                .collect(),
+            hogs: hogs.into_iter().map(|(pid, start, secs)| (Key::Proc(pid, start), secs)).collect(),
+        })
+    }
+
     pub fn series(&self, id: &str) -> Option<&VecDeque<(f64, f32)>> {
         self.series.get(id)
     }
@@ -281,7 +339,6 @@ impl History {
     }
 
     pub fn record(&mut self, s: &Snapshot, groups: &[Group]) {
-        let dt = if self.now > 0.0 { s.t - self.now } else { 0.0 };
         self.now = s.t;
         self.put("cpu".into(), s.cpu.usage);
         for (i, c) in s.cpu.cores.iter().enumerate() {
@@ -348,7 +405,7 @@ impl History {
         let mut hogs = HashMap::new();
         for p in s.procs.iter().filter(|p| !p.kernel && p.cpu >= one_core * 0.9) {
             let k = Key::Proc(p.pid, p.start);
-            hogs.insert(k.clone(), self.hogs.get(&k).copied().unwrap_or(0.0) + dt);
+            hogs.insert(k.clone(), self.hogs.get(&k).copied().unwrap_or(0.0) + s.dt);
         }
         self.hogs = hogs;
     }
@@ -488,5 +545,25 @@ mod tests {
         assert!(h.moments.len() <= 601);
         assert_eq!(h.moment(700.2).unwrap().t, 700.0);
         assert!(h.moment(1.0).unwrap().t >= 400.0);
+    }
+
+    #[test]
+    fn history_survives_packing() {
+        let mut h = History { now: 7.5, ..Default::default() };
+        h.put("cpu".into(), 12.5);
+        let k = |s: &str| Key::Group(s.into());
+        h.moments.push_back(Moment {
+            t: 7.5,
+            cpu: vec![("Ağ".into(), k("app:a"), 3.5)],
+            mem: vec![("B".into(), k("sys:b"), u64::MAX)],
+        });
+        h.hogs.insert(Key::Proc(4, 9), 61.0);
+        let b = h.to_bytes().to_vec();
+        let g = History::from_bytes(b.clone()).unwrap();
+        assert_eq!((g.now, &g.series, &g.hogs), (h.now, &h.series, &h.hogs));
+        assert_eq!((&g.moments[0].cpu, &g.moments[0].mem), (&h.moments[0].cpu, &h.moments[0].mem));
+        assert!(History::from_bytes(vec![]).is_none());
+        assert!(History::from_bytes(b[..b.len() / 2].to_vec()).is_none());
+        assert!(History::from_bytes((FORMAT + 1, 0.0).to_variant().data().to_vec()).is_none());
     }
 }

@@ -1,0 +1,11 @@
+[Unit]
+Description=Gözcü background recorder
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=gozcu --daemon
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

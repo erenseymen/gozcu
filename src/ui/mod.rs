@@ -8,7 +8,7 @@ mod overview;
 use crate::collect::{self, Cmd, Snapshot};
 use crate::i18n::{t, tf};
 use crate::model::{self, Group, History, Key, Resolver};
-use crate::APP_ID;
+use crate::{APP_ID, actions, daemon};
 use adw::prelude::*;
 use chart::Chart;
 use gtk::{gdk, gio, glib};
@@ -343,6 +343,7 @@ pub fn build(app: &adw::Application) {
         speed.append(Some(&tf("Every {} s", &[&s.to_string()])), Some(&format!("win.interval::{s}")));
     }
     menu.append_submenu(Some(&t("Update Speed")), &speed);
+    menu.append(Some(&t("Keep Recording in the Background")), Some("win.background"));
     let m2 = gio::Menu::new();
     m2.append(Some(&t("Keyboard Shortcuts")), Some("win.shortcuts"));
     m2.append(Some(&t("About Gözcü")), Some("win.about"));
@@ -475,6 +476,7 @@ pub fn build(app: &adw::Application) {
         a.set_state(&s.to_variant());
     });
     win.add_action(&act);
+    background_action(&ctx, &win);
     let show_state = move |frozen: bool| {
         state.set_subtitle(&if frozen { t("Paused") } else { t("Live") });
         freeze.set_icon_name(if frozen { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" });
@@ -529,11 +531,51 @@ pub fn build(app: &adw::Application) {
     });
 
     glib::spawn_future_local(async move {
+        let mut past = gio::spawn_blocking(daemon::fetch).await.ok().flatten().and_then(History::from_bytes);
         while let Ok(s) = rx.recv().await {
+            // Only together with a sample: the pages expect one next to the history.
+            if let Some(h) = past.take() {
+                *w.ctx.hist.borrow_mut() = h;
+            }
             w.on_sample(*s);
         }
     });
     win.present();
+}
+
+/// Turns the systemd service that runs `gozcu --daemon` on and off.
+fn background_action(ctx: &Rc<Ctx>, win: &adw::ApplicationWindow) {
+    const UNIT: &str = "gozcu.service";
+    let act = gio::SimpleAction::new_stateful("background", None, &false.to_variant());
+    act.set_enabled(false);
+    let c = ctx.clone();
+    act.connect_activate(move |a, _| {
+        let on = !a.state().and_then(|s| s.get::<bool>()).unwrap_or(false);
+        let (a, c) = (a.clone(), c.clone());
+        a.set_enabled(false);
+        glib::spawn_future_local(async move {
+            let verb = if on { "enable" } else { "disable" };
+            let r = gio::spawn_blocking(move || actions::systemctl(true, &[verb, "--now", UNIT])).await;
+            match r.unwrap_or_else(|_| Err("panic".into())) {
+                Ok(()) => {
+                    a.set_state(&on.to_variant());
+                    c.toast(&if on {
+                        t("From now on, the last 10 minutes are there when you open Gözcü")
+                    } else {
+                        t("Gözcü no longer records in the background")
+                    });
+                }
+                Err(e) => c.toast(&tf("Could not change background recording: {}", &[&e])),
+            }
+            a.set_enabled(true);
+        });
+    });
+    win.add_action(&act);
+    glib::spawn_future_local(async move {
+        let on = gio::spawn_blocking(|| actions::systemctl(true, &["is-enabled", UNIT]).is_ok()).await;
+        act.set_state(&on.unwrap_or(false).to_variant());
+        act.set_enabled(true);
+    });
 }
 
 pub fn simple(win: &adw::ApplicationWindow, name: &str, f: impl Fn(&adw::ApplicationWindow) + 'static) {

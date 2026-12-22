@@ -8,8 +8,10 @@ use std::time::{Duration, Instant};
 
 #[derive(Default, Clone)]
 pub struct Snapshot {
-    /// Seconds on a monotonic clock that also defines the chart time axis.
+    /// Seconds since boot, sleep included: the chart time axis, and the same in every process.
     pub t: f64,
+    /// Seconds awake since the previous sample.
+    pub dt: f64,
     pub procs: Vec<proc::Proc>,
     pub cpu: sys::Cpu,
     pub mem: sys::Mem,
@@ -24,21 +26,27 @@ pub struct Snapshot {
 }
 
 pub struct Collector {
-    epoch: Instant,
     last: Option<Instant>,
     procs: proc::ProcReader,
     sys: sys::SysReader,
     gpu: gpu::GpuReader,
 }
 
+fn since_boot() -> f64 {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: the pointer refers to a live local.
+    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut ts) };
+    ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9
+}
+
 impl Collector {
-    pub fn new() -> Self {
+    /// Without `nvml`, NVIDIA cards are left out entirely.
+    pub fn new(nvml: bool) -> Self {
         Self {
-            epoch: Instant::now(),
             last: None,
             procs: proc::ProcReader::new(),
             sys: sys::SysReader::new(),
-            gpu: gpu::GpuReader::new(),
+            gpu: gpu::GpuReader::new(nvml),
         }
     }
 
@@ -46,7 +54,7 @@ impl Collector {
         let now = Instant::now();
         let dt = self.last.map_or(0.0, |l| (now - l).as_secs_f64());
         self.last = Some(now);
-        let mut s = Snapshot { t: (now - self.epoch).as_secs_f64(), ..Default::default() };
+        let mut s = Snapshot { t: since_boot(), dt, ..Default::default() };
         self.sys.read(dt, &mut s);
         s.procs = self.procs.read(dt, s.cpu.cores.len().max(1));
         s.gpus = self.gpu.read(dt, &mut s.procs);
@@ -61,7 +69,7 @@ pub enum Cmd {
 
 /// Samples until either side hangs up.
 pub fn run(rx: Receiver<Cmd>, tx: async_channel::Sender<Box<Snapshot>>, mut every: Duration) {
-    let mut c = Collector::new();
+    let mut c = Collector::new(true);
     // Rates need two readings; take the first one immediately and throw it away.
     c.sample();
     let mut wait = Duration::from_millis(250);

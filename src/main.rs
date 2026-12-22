@@ -1,5 +1,6 @@
 mod actions;
 mod collect;
+mod daemon;
 mod fmt;
 mod i18n;
 mod model;
@@ -13,6 +14,9 @@ fn main() -> glib::ExitCode {
     let langs: Vec<String> = glib::language_names().iter().map(|s| s.to_string()).collect();
     i18n::init(&langs);
     glib::set_application_name(&i18n::t("Gözcü"));
+    if std::env::args().nth(1).as_deref() == Some("--daemon") {
+        return daemon::run();
+    }
     let app = adw::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::empty()).build();
     app.connect_activate(|app| match app.active_window() {
         Some(w) => w.present(),

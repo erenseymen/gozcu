@@ -507,3 +507,15 @@ msgstr "Görüntüyü sürdür (P)"
 
 msgid "Pause or resume the display"
 msgstr "Görüntüyü duraklat veya sürdür"
+
+msgid "Keep Recording in the Background"
+msgstr "Arka Planda Kaydet"
+
+msgid "From now on, the last 10 minutes are there when you open Gözcü"
+msgstr "Bundan sonra Gözcü'yü açtığınızda son 10 dakika hazır olacak"
+
+msgid "Gözcü no longer records in the background"
+msgstr "Gözcü artık arka planda kaydetmiyor"
+
+msgid "Could not change background recording: {}"
+msgstr "Arka planda kayıt ayarı değiştirilemedi: {}"

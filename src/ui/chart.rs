@@ -119,7 +119,7 @@ pub struct Chart {
     inner: Rc<Inner>,
 }
 
-const SPAN: f64 = 300.0;
+const SPAN: f64 = crate::model::KEEP_SECS;
 const SPARK_SPAN: f64 = 60.0;
 
 impl Chart {
