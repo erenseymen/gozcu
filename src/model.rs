@@ -74,6 +74,8 @@ struct App {
     id: String,
     /// Opens a web page or web app inside another application.
     shortcut: bool,
+    /// What the launcher runs, with symbolic links followed.
+    exe: Option<String>,
     args: usize,
     name: Rc<str>,
     icon: gio::Icon,
@@ -101,6 +103,10 @@ impl Resolver {
                     let c = c.to_string_lossy();
                     c.contains("--app-id=") || c.contains("--app=") || c.contains("://")
                 }),
+                exe: AppInfoExt::executable(&a)
+                    .and_then(glib::find_program_in_path)
+                    .and_then(|p| p.canonicalize().ok())
+                    .map(|p| p.to_string_lossy().into_owned()),
                 args: a.commandline().map_or(0, |c| {
                     c.to_string_lossy().split_whitespace().skip(1).filter(|w| !w.starts_with('%')).count()
                 }),
@@ -128,14 +134,13 @@ impl Resolver {
         if LAUNCHERS.contains(&base.as_str()) {
             return;
         }
-        let Some(full) = gtk::glib::find_program_in_path(exe).and_then(|p| p.canonicalize().ok()) else { return };
+        let Some(f) = app.exe.clone() else { return };
         let rank = |a: &App| (a.shortcut, a.args, a.id.len());
         let better = |m: &HashMap<String, Rc<App>>, k: &str| m.get(k).is_none_or(|o| rank(app) < rank(o));
-        let f = full.to_string_lossy().into_owned();
+        let dir = f.rsplit_once('/').map_or("", |x| x.0).to_string();
         if better(&self.by_exe, &f) {
             self.by_exe.insert(f, app.clone());
         }
-        let dir = full.parent().unwrap_or(&full).to_string_lossy().into_owned();
         let shared = ["/usr/bin", "/usr/sbin", "/bin", "/usr/local/bin", "/usr/games", "/usr/libexec", "/snap/bin"];
         if !shared.contains(&dir.as_str()) && !dir.starts_with("/home") && better(&self.by_dir, &dir) {
             self.by_dir.insert(dir, app.clone());
@@ -161,7 +166,14 @@ impl Resolver {
         let generic = id == "org.chromium.Chromium";
         let by_id = || self.by_id.get(&id.to_lowercase()).cloned();
         let by_launcher = || self.by_id.get(&launcher?.to_lowercase()).cloned();
-        if generic { by_launcher().or_else(|| self.by_path(exe).cloned()).or_else(by_id) } else { by_id().or_else(|| self.by_path(exe).cloned()) }
+        let app = if generic {
+            by_launcher().or_else(|| self.by_path(exe).cloned()).or_else(by_id)
+        } else {
+            by_id().or_else(|| self.by_path(exe).cloned())
+        }?;
+        // A web app that happened to start the browser shares its processes with every other tab and window.
+        let host = || self.by_path(app.exe.as_deref()?).filter(|h| !h.shortcut).cloned();
+        Some(if app.shortcut { host().unwrap_or(app) } else { app })
     }
 }
 
@@ -513,6 +525,35 @@ mod tests {
         s.mem.available = 50;
         s.cpu.cores = vec![0.0; 4];
         s
+    }
+
+    #[test]
+    fn web_apps_belong_to_their_browser() {
+        let app = |id: &str, exe: &str, shortcut| {
+            Rc::new(App {
+                id: id.into(),
+                shortcut,
+                exe: Some(exe.into()),
+                args: 0,
+                name: id.into(),
+                icon: gio::ThemedIcon::new("x").upcast(),
+            })
+        };
+        let browser = app("brave-browser", "/opt/brave/brave-browser", false);
+        let keep = app("brave-keep-Default", "/opt/brave/brave-browser", true);
+        let site = app("site", "/usr/bin/xdg-open", true);
+        let r = Resolver {
+            by_id: [&browser, &keep, &site].map(|a| (a.id.to_lowercase(), a.clone())).into(),
+            by_exe: [("/opt/brave/brave-browser".to_string(), browser.clone())].into(),
+            by_dir: [("/opt/brave".to_string(), browser.clone())].into(),
+            apps: vec![],
+        };
+        let id = |id: &str, exe: &str, launcher| r.resolve(id, exe, launcher).unwrap().id.clone();
+        // The browser itself, and the wrapper script left in the web app's scope.
+        assert_eq!(id("org.chromium.Chromium", "/opt/brave/brave", Some("brave-keep-Default")), "brave-browser");
+        assert_eq!(id("brave-keep-Default", "/usr/bin/bash", None), "brave-browser");
+        // Nothing better is known about this one.
+        assert_eq!(id("site", "/usr/bin/bash", None), "site");
     }
 
     #[test]
