@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Gözcü
+GenericName=System Monitor
+GenericName[tr]=Sistem Monitörü
+Comment=See what your computer is doing, and what it was doing a moment ago
+Comment[tr]=Bilgisayarınızın şu an ne yaptığını ve az önce ne yapmış olduğunu görün
+Exec=gozcu
+Icon=io.github.erenseymen.gozcu
+Terminal=false
+StartupNotify=true
+Categories=GNOME;GTK;System;Monitor;
+Keywords=process;task;manager;monitor;kill;cpu;memory;gpu;süreç;görev;yönetici;işlemci;bellek;

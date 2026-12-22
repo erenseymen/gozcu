@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.erenseymen.gozcu</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Gözcü</name>
+  <summary>Process manager and system monitor</summary>
+  <summary xml:lang="tr">Süreç yöneticisi ve sistem monitörü</summary>
+  <description>
+    <p>Gözcü shows what your computer is doing, says in plain words when something is wrong, and lets you go back a few minutes to see what caused it.</p>
+    <p xml:lang="tr">Gözcü bilgisayarınızın ne yaptığını gösterir, bir sorun olduğunda bunu açıkça söyler ve nedenini görmek için birkaç dakika geriye gitmenizi sağlar.</p>
+  </description>
+  <launchable type="desktop-id">io.github.erenseymen.gozcu.desktop</launchable>
+  <url type="homepage">https://github.com/erenseymen/gozcu</url>
+  <developer id="io.github.erenseymen"><name>Eren Seymen</name></developer>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="0.1.0" date="2026-12-22"/></releases>
+</component>

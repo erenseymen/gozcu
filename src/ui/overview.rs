@@ -1,0 +1,332 @@
+use super::chart::{Chart, Hue, Line, Scale, line};
+use super::{Ctx, Page};
+use crate::collect::Snapshot;
+use crate::fmt;
+use crate::i18n::{t, tf};
+use crate::model::{self, Key, Severity};
+use adw::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+struct Card {
+    chart: Chart,
+    value: gtk::Label,
+    sub: gtk::Label,
+    widget: gtk::Box,
+    text: fn(&Snapshot) -> Option<(String, String)>,
+}
+
+struct TopRow {
+    row: gtk::ListBoxRow,
+    name: gtk::Label,
+    value: gtk::Label,
+    bar: gtk::ProgressBar,
+}
+
+struct TopList {
+    list: gtk::ListBox,
+    rows: Vec<TopRow>,
+    keys: Rc<RefCell<Vec<Key>>>,
+}
+
+pub struct Overview {
+    root: adw::ToolbarView,
+    findings: gtk::ListBox,
+    shown: RefCell<Vec<String>>,
+    targets: Rc<RefCell<Vec<Option<Key>>>>,
+    cards: Vec<Card>,
+    when: gtk::Label,
+    live: gtk::Button,
+    cpu: TopList,
+    mem: TopList,
+}
+
+fn card(ctx: &Rc<Ctx>, title: &str, lines: Vec<Line>, scale: Scale, text: fn(&Snapshot) -> Option<(String, String)>) -> Card {
+    let widget = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .css_classes(["card", "metric"])
+        .build();
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    head.append(&gtk::Label::builder().label(title).css_classes(["heading"]).xalign(0.0).hexpand(true).build());
+    let value = gtk::Label::builder().css_classes(["value", "numeric"]).build();
+    head.append(&value);
+    widget.append(&head);
+    let many = lines.len() > 1;
+    let chart = Chart::shared(ctx, lines, scale, 86);
+    widget.append(&chart.area);
+    let foot = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let sub = gtk::Label::builder()
+        .css_classes(["caption", "dim-label", "numeric"])
+        .xalign(0.0)
+        .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    foot.append(&sub);
+    if many {
+        foot.append(&chart.legend());
+    }
+    widget.append(&foot);
+    Card { chart, value, sub, widget, text }
+}
+
+fn top_list(ctx: &Rc<Ctx>, class: &str) -> TopList {
+    let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
+    let rows = (0..5)
+        .map(|_| {
+            let b = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(4)
+                .margin_top(8)
+                .margin_bottom(8)
+                .margin_start(12)
+                .margin_end(12)
+                .build();
+            let h = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            let name = gtk::Label::builder()
+                .xalign(0.0)
+                .hexpand(true)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .build();
+            let value = gtk::Label::builder().css_classes(["numeric", "dim-label"]).build();
+            h.append(&name);
+            h.append(&value);
+            let bar = gtk::ProgressBar::new();
+            bar.add_css_class(class);
+            b.append(&h);
+            b.append(&bar);
+            let row = gtk::ListBoxRow::builder().child(&b).build();
+            list.append(&row);
+            TopRow { row, name, value, bar }
+        })
+        .collect();
+    let keys: Rc<RefCell<Vec<Key>>> = Default::default();
+    let (k, c) = (keys.clone(), Rc::downgrade(ctx));
+    list.connect_row_activated(move |_, r| {
+        let key = k.borrow().get(r.index() as usize).cloned();
+        if let (Some(key), Some(c)) = (key, c.upgrade()) {
+            c.reveal(&key);
+        }
+    });
+    TopList { list, rows, keys }
+}
+
+impl TopList {
+    fn fill(&self, items: impl Iterator<Item = (Rc<str>, Key, String, f64)>) {
+        let items: Vec<_> = items.collect();
+        for (i, r) in self.rows.iter().enumerate() {
+            r.row.set_visible(i < items.len());
+            if let Some((n, _, v, f)) = items.get(i) {
+                r.name.set_label(n);
+                r.value.set_label(v);
+                r.bar.set_fraction(f.clamp(0.0, 1.0));
+            }
+        }
+        *self.keys.borrow_mut() = items.into_iter().map(|i| i.1).collect();
+    }
+}
+
+pub fn new(ctx: &Rc<Ctx>) -> Rc<dyn Page> {
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .margin_top(12)
+        .margin_bottom(24)
+        .margin_start(16)
+        .margin_end(16)
+        .build();
+    let findings = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
+    body.append(&findings);
+
+    let cards = vec![
+        card(ctx, &t("CPU"), vec![line("cpu", Hue::Blue, t("CPU"))], Scale::Percent, |s| {
+            let temp = s.cpu.temp.map(|v| format!(" · {}", fmt::temp(v))).unwrap_or_default();
+            Some((fmt::percent(s.cpu.usage), format!("{}{temp}", fmt::num(s.cpu.mhz as f64 / 1000.0, 1, "GHz"))))
+        }),
+        card(ctx, &t("Memory"), vec![line("mem", Hue::Violet, t("Memory"))], Scale::Percent, |s| {
+            let (u, tot) = (fmt::bytes(s.mem.used() as f64), fmt::bytes(s.mem.total as f64));
+            Some((fmt::percent(s.mem.used() as f32 / s.mem.total.max(1) as f32 * 100.0), format!("{u} / {tot}")))
+        }),
+        card(
+            ctx,
+            &t("Disk"),
+            vec![line("disk.r", Hue::Orange, t("Read")), line("disk.w", Hue::Blue, t("Write"))],
+            Scale::Rate,
+            |s| {
+                let r: f64 = s.disks.iter().map(|d| d.read + d.write).sum();
+                let a = s.disks.iter().map(|d| d.active).fold(0.0, f32::max);
+                (!s.disks.is_empty()).then(|| (fmt::rate(r), tf("Active {} of the time", &[&fmt::percent(a)])))
+            },
+        ),
+        card(
+            ctx,
+            &t("Network"),
+            vec![line("net.rx", Hue::Aqua, t("Download")), line("net.tx", Hue::Orange, t("Upload"))],
+            Scale::Rate,
+            |s| {
+                let n = s.nets.iter().find(|n| n.up)?;
+                Some((fmt::rate(s.nets.iter().map(|n| n.rx + n.tx).sum()), n.dev.clone()))
+            },
+        ),
+    ];
+    let flow = gtk::FlowBox::builder()
+        .homogeneous(true)
+        .min_children_per_line(1)
+        .max_children_per_line(2)
+        .column_spacing(12)
+        .row_spacing(12)
+        .selection_mode(gtk::SelectionMode::None)
+        .build();
+    for c in &cards {
+        c.widget.set_width_request(280);
+        flow.append(&c.widget);
+        if let Some(p) = c.widget.parent() {
+            p.set_focusable(false);
+        }
+    }
+    body.append(&flow);
+
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let when = gtk::Label::builder().css_classes(["title-4"]).xalign(0.0).hexpand(true).build();
+    let live = gtk::Button::builder().label(t("Back to Live")).css_classes(["suggested-action"]).build();
+    live.set_visible(false);
+    head.append(&when);
+    head.append(&live);
+    head.set_height_request(38);
+    body.append(&head);
+    let c = Rc::downgrade(ctx);
+    live.connect_clicked(move |_| {
+        if let Some(c) = c.upgrade() {
+            c.set_cursor(None, false);
+        }
+    });
+
+    let (cpu, mem) = (top_list(ctx, "bar-cpu"), top_list(ctx, "bar-mem"));
+    let tops = gtk::FlowBox::builder()
+        .homogeneous(true)
+        .min_children_per_line(1)
+        .max_children_per_line(2)
+        .column_spacing(12)
+        .row_spacing(12)
+        .selection_mode(gtk::SelectionMode::None)
+        .build();
+    for (n, l) in [(t("CPU"), &cpu), (t("Memory"), &mem)] {
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        b.append(&gtk::Label::builder().label(n).css_classes(["heading"]).xalign(0.0).build());
+        b.append(&l.list);
+        b.set_width_request(280);
+        tops.append(&b);
+        if let Some(p) = b.parent() {
+            p.set_focusable(false);
+        }
+    }
+    body.append(&tops);
+
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&adw::Clamp::builder().maximum_size(1100).tightening_threshold(1000).child(&body).build())
+        .build();
+    let root = adw::ToolbarView::builder().content(&scroll).build();
+    root.add_top_bar(&adw::HeaderBar::new());
+
+    let targets: Rc<RefCell<Vec<Option<Key>>>> = Default::default();
+    let (tg, c) = (targets.clone(), Rc::downgrade(ctx));
+    findings.connect_row_activated(move |_, r| {
+        let key = tg.borrow().get(r.index() as usize).cloned().flatten();
+        if let (Some(k), Some(c)) = (key, c.upgrade()) {
+            c.reveal(&k);
+        }
+    });
+
+    let o = Rc::new(Overview { root, findings, shown: Default::default(), targets, cards, when, live, cpu, mem });
+    let (weak, c) = (Rc::downgrade(&o), Rc::downgrade(ctx));
+    ctx.on_cursor.borrow_mut().push(Box::new(move || {
+        if let (Some(o), Some(c)) = (weak.upgrade(), c.upgrade()) {
+            o.moment(&c);
+        }
+    }));
+    o
+}
+
+impl Overview {
+    fn moment(&self, ctx: &Rc<Ctx>) {
+        let h = ctx.hist.borrow();
+        let Some(m) = (match ctx.cursor.get() {
+            Some(c) => h.moment(c),
+            None => h.moments.back(),
+        }) else {
+            return;
+        };
+        let past = ctx.cursor.get().is_some() && h.now - m.t >= 1.0;
+        self.when.set_label(&if past {
+            tf("Busiest {}", &[&fmt::ago(h.now - m.t)])
+        } else {
+            t("Busiest right now")
+        });
+        self.live.set_visible(ctx.pinned.get());
+        self.cpu.fill(m.cpu.iter().map(|(n, k, v)| (n.clone(), k.clone(), fmt::percent1(*v), *v as f64 / 100.0)));
+        let total = ctx.snap.borrow().mem.total.max(1) as f64;
+        self.mem.fill(m.mem.iter().map(|(n, k, v)| (n.clone(), k.clone(), fmt::bytes(*v as f64), *v as f64 / total)));
+    }
+
+    fn findings(&self, ctx: &Rc<Ctx>) {
+        let snap = ctx.snap.borrow().clone();
+        let mut f = model::findings(&snap, &ctx.hist.borrow(), &ctx.groups.borrow());
+        f.truncate(4);
+        if snap.procs.is_empty() {
+            return;
+        }
+        let sig: Vec<String> = f.iter().map(|x| format!("{}\n{}", x.title, x.detail)).collect();
+        *self.targets.borrow_mut() = f.iter().map(|x| x.target.clone()).collect();
+        let calm = f.is_empty();
+        let up = tf("Running for {}", &[&fmt::duration(snap.uptime)]);
+        let sig = if calm { vec![up.clone()] } else { sig };
+        if *self.shown.borrow() == sig {
+            return;
+        }
+        *self.shown.borrow_mut() = sig;
+        self.findings.remove_all();
+        let add = |icon: &str, class: &str, title: &str, detail: &str, go: bool| {
+            let r = adw::ActionRow::builder()
+                .use_markup(false)
+                .title(title)
+                .subtitle(detail)
+                .activatable(go)
+                .build();
+            r.add_css_class(class);
+            r.add_prefix(&gtk::Image::builder().icon_name(icon).css_classes(["sev"]).build());
+            if go {
+                r.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            }
+            self.findings.append(&r);
+        };
+        if calm {
+            add("object-select-symbolic", "calm", &t("Everything is running smoothly"), &up, false);
+        }
+        for x in &f {
+            let (icon, class) = match x.severity {
+                Severity::Notice => ("dialog-information-symbolic", "finding-notice"),
+                Severity::Warning => ("dialog-warning-symbolic", "finding-warning"),
+                Severity::Critical => ("dialog-error-symbolic", "finding-critical"),
+            };
+            add(icon, class, &x.title, &x.detail, x.target.is_some());
+        }
+    }
+}
+
+impl Page for Overview {
+    fn root(&self) -> gtk::Widget {
+        self.root.clone().upcast()
+    }
+    fn update(&self, ctx: &Rc<Ctx>) {
+        let snap = ctx.snap.borrow().clone();
+        for c in &self.cards {
+            c.chart.update();
+            let (v, s) = (c.text)(&snap).unwrap_or_else(|| ("—".into(), t("Not connected")));
+            c.value.set_label(&v);
+            c.sub.set_label(&s);
+        }
+        self.findings(ctx);
+        self.moment(ctx);
+    }
+}

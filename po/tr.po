@@ -1,0 +1,491 @@
+msgid ""
+msgstr ""
+"Language: tr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Gözcü"
+msgstr "Gözcü"
+
+msgid "Update Speed"
+msgstr "Güncelleme Hızı"
+
+msgid "Every {} s"
+msgstr "{} saniyede bir"
+
+msgid "Keyboard Shortcuts"
+msgstr "Klavye Kısayolları"
+
+msgid "About Gözcü"
+msgstr "Gözcü Hakkında"
+
+msgid "Main Menu"
+msgstr "Ana Menü"
+
+msgid "Overview"
+msgstr "Genel Bakış"
+
+msgid "Apps & Processes"
+msgstr "Uygulamalar ve Süreçler"
+
+msgid "{} processes"
+msgstr "{} süreç"
+
+msgid "See what your computer is doing, and what it was doing a moment ago"
+msgstr "Bilgisayarınızın şu an ne yaptığını ve az önce ne yapmış olduğunu görün"
+
+msgid "Search"
+msgstr "Ara"
+
+msgid "Overview / list"
+msgstr "Genel bakış / liste"
+
+msgid "Collapse or expand a row; move through time on a chart"
+msgstr "Satırı daralt veya genişlet; grafikte zamanda gezin"
+
+msgid "Details"
+msgstr "Ayrıntılar"
+
+msgid "End"
+msgstr "Sonlandır"
+
+msgid "Force quit"
+msgstr "Çıkmaya zorla"
+
+msgid "Force Quit"
+msgstr "Çıkmaya Zorla"
+
+msgid "Close"
+msgstr "Kapat"
+
+msgid "{} d {} h"
+msgstr "{} gün {} sa"
+
+msgid "{} h {} min"
+msgstr "{} sa {} dk"
+
+msgid "{} min"
+msgstr "{} dk"
+
+msgid "under a minute"
+msgstr "bir dakikadan az"
+
+msgid "{} s ago"
+msgstr "{} sn önce"
+
+msgid "{} min {} s ago"
+msgstr "{} dk {} sn önce"
+
+msgid "now"
+msgstr "şimdi"
+
+msgid "Container {}"
+msgstr "Kapsayıcı {}"
+
+msgid "Kernel"
+msgstr "Çekirdek"
+
+msgid "Login session"
+msgstr "Oturum"
+
+msgid "Memory is running out"
+msgstr "Bellek tükeniyor"
+
+msgid "{} uses the most: {}"
+msgstr "En çok kullanan {}: {}"
+
+msgid "{} transfers the most: {}"
+msgstr "En çok aktaran {}: {}"
+
+msgid "Programs are waiting for the disk"
+msgstr "Programlar diski bekliyor"
+
+msgid "Programs are waiting for the processor"
+msgstr "Programlar işlemciyi bekliyor"
+
+msgid "The processor is hot: {}"
+msgstr "İşlemci çok sıcak: {}"
+
+msgid "{} has kept a core busy for {}"
+msgstr "{} bir çekirdeği aralıksız meşgul ediyor: {}"
+
+msgid "Fine if it is working on something, otherwise it may be stuck"
+msgstr "Bir iş yapıyorsa sorun değil, yapmıyorsa takılmış olabilir"
+
+msgid "{} is almost full"
+msgstr "{} neredeyse dolu"
+
+msgid "{} free"
+msgstr "{} boş"
+
+msgid "A fan is not spinning although the processor is hot"
+msgstr "İşlemci sıcak olduğu halde bir fan dönmüyor"
+
+msgid "CPU"
+msgstr "İşlemci"
+
+msgid "Memory"
+msgstr "Bellek"
+
+msgid "Disk"
+msgstr "Disk"
+
+msgid "Network"
+msgstr "Ağ"
+
+msgid "GPU"
+msgstr "GPU"
+
+msgid "Read"
+msgstr "Okuma"
+
+msgid "Write"
+msgstr "Yazma"
+
+msgid "Download"
+msgstr "İndirme"
+
+msgid "Upload"
+msgstr "Yükleme"
+
+msgid "Active {} of the time"
+msgstr "Zamanın {} kadarında etkin"
+
+msgid "Back to Live"
+msgstr "Canlıya Dön"
+
+msgid "Busiest {}"
+msgstr "En yoğunlar, {}"
+
+msgid "Busiest right now"
+msgstr "Şu an en yoğunlar"
+
+msgid "Running for {}"
+msgstr "Çalışma süresi: {}"
+
+msgid "Everything is running smoothly"
+msgstr "Her şey yolunda"
+
+msgid "Not connected"
+msgstr "Bağlı değil"
+
+msgid "Asleep"
+msgstr "Uykuda"
+
+msgid "Battery & Sensors"
+msgstr "Pil ve Sensörler"
+
+msgid "Sensors"
+msgstr "Sensörler"
+
+msgid "Charging"
+msgstr "Şarj oluyor"
+
+msgid "On battery"
+msgstr "Pilde"
+
+msgid "Full"
+msgstr "Dolu"
+
+msgid "Plugged in"
+msgstr "Prize takılı"
+
+msgid "Unknown"
+msgstr "Bilinmiyor"
+
+msgid "Share of time in which something had to wait"
+msgstr "bir şeyin beklemek zorunda kaldığı zaman oranı"
+
+msgid "Usage"
+msgstr "Kullanım"
+
+msgid "Speed"
+msgstr "Hız"
+
+msgid "Temperature"
+msgstr "Sıcaklık"
+
+msgid "Load (1 min)"
+msgstr "Yük (1 dk)"
+
+msgid "Uptime"
+msgstr "Çalışma süresi"
+
+msgid "Cores"
+msgstr "Çekirdekler"
+
+msgid "Core"
+msgstr "Çekirdek"
+
+msgid "Waiting"
+msgstr "Bekleme"
+
+msgid "Pressure: {}"
+msgstr "Baskı: {}"
+
+msgid "Swap"
+msgstr "Takas"
+
+msgid "Available"
+msgstr "Kullanılabilir"
+
+msgid "Cache"
+msgstr "Önbellek"
+
+msgid "Swap used"
+msgstr "Kullanılan takas"
+
+msgid "Compressed (zswap)"
+msgstr "Sıkıştırılmış (zswap)"
+
+msgid "Waiting to be written"
+msgstr "Yazılmayı bekleyen"
+
+msgid "This GPU is powered down to save energy. Gözcü does not wake it up."
+msgstr "Bu GPU enerji tasarrufu için kapalı. Gözcü onu uyandırmaz."
+
+msgid "Video memory"
+msgstr "Görüntü belleği"
+
+msgid "Video engine"
+msgstr "Video motoru"
+
+msgid "Memory used"
+msgstr "Kullanılan bellek"
+
+msgid "Power"
+msgstr "Güç"
+
+msgid "Counts your own programs only; the driver hides the others."
+msgstr "Yalnızca kendi programlarınızı sayar; sürücü diğerlerini göstermez."
+
+msgid "Transfer"
+msgstr "Aktarım"
+
+msgid "Active time"
+msgstr "Etkin süre"
+
+msgid "Active"
+msgstr "Etkin"
+
+msgid "Capacity"
+msgstr "Kapasite"
+
+msgid "File systems"
+msgstr "Dosya sistemleri"
+
+msgid "Downloaded since boot"
+msgstr "Açılıştan beri indirilen"
+
+msgid "Uploaded since boot"
+msgstr "Açılıştan beri yüklenen"
+
+msgid "Link speed"
+msgstr "Bağlantı hızı"
+
+msgid "Addresses"
+msgstr "Adresler"
+
+msgid "Battery power"
+msgstr "Pil gücü"
+
+msgid "Charge"
+msgstr "Şarj"
+
+msgid "State"
+msgstr "Durum"
+
+msgid "Remaining"
+msgstr "Kalan"
+
+msgid "Health"
+msgstr "Sağlık"
+
+msgid "Charge cycles"
+msgstr "Şarj döngüsü"
+
+msgid "Temperatures"
+msgstr "Sıcaklıklar"
+
+msgid "Fans"
+msgstr "Fanlar"
+
+msgid "Used {}"
+msgstr "Kullanılan {}"
+
+msgid "Reclaimable cache {}"
+msgstr "Geri alınabilir önbellek {}"
+
+msgid "Free {}"
+msgstr "Boş {}"
+
+msgid "Name"
+msgstr "Ad"
+
+msgid "Threads"
+msgstr "İş parçacığı"
+
+msgid "User"
+msgstr "Kullanıcı"
+
+msgid "PID"
+msgstr "PID"
+
+msgid "Name, command, user, PID or :port"
+msgstr "Ad, komut, kullanıcı, PID veya :port"
+
+msgid "Apps"
+msgstr "Uygulamalar"
+
+msgid "Services"
+msgstr "Hizmetler"
+
+msgid "Processes"
+msgstr "Süreçler"
+
+msgid "Tree"
+msgstr "Ağaç"
+
+msgid "Pause"
+msgstr "Duraklat"
+
+msgid "Resume"
+msgstr "Sürdür"
+
+msgid "No Results"
+msgstr "Sonuç Yok"
+
+msgid "Only an administrator can see this for other users' processes"
+msgstr "Başka kullanıcıların süreçlerinde bunu yalnızca yönetici görebilir"
+
+msgid "Collapse"
+msgstr "Daralt"
+
+msgid "Expand"
+msgstr "Genişlet"
+
+msgid "Paused"
+msgstr "Duraklatıldı"
+
+msgid "Limited"
+msgstr "Sınırlı"
+
+msgid "Ports of other users' processes are not visible"
+msgstr "Başka kullanıcıların süreçlerinin portları görünmez"
+
+msgid "It is no longer running"
+msgstr "Artık çalışmıyor"
+
+msgid "Stop Service"
+msgstr "Hizmeti Durdur"
+
+msgid "Restart Service"
+msgstr "Hizmeti Yeniden Başlat"
+
+msgid "Priority"
+msgstr "Öncelik"
+
+msgid "Copy Command"
+msgstr "Komutu Kopyala"
+
+msgid "Very high"
+msgstr "Çok yüksek"
+
+msgid "High"
+msgstr "Yüksek"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Low"
+msgstr "Düşük"
+
+msgid "Very low"
+msgstr "Çok düşük"
+
+msgid "That did not work: {}"
+msgstr "İşlem başarısız oldu: {}"
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Your desktop session depends on this. Stopping it can log you out and lose unsaved work."
+msgstr "Masaüstü oturumunuz buna bağlı. Durdurmak oturumunuzu kapatabilir ve kaydedilmemiş işler kaybolabilir."
+
+msgid "Other programs may depend on this service."
+msgstr "Başka programlar bu hizmete bağlı olabilir."
+
+msgid "It gets no chance to save. Unsaved work will be lost."
+msgstr "Kaydetme fırsatı bulamaz. Kaydedilmemiş işler kaybolur."
+
+msgid "It is asked to close. Unsaved work may be lost."
+msgstr "Kapanması istenir. Kaydedilmemiş işler kaybolabilir."
+
+msgid "Stop {}?"
+msgstr "{} durdurulsun mu?"
+
+msgid "Force {} to quit?"
+msgstr "{} çıkmaya zorlansın mı?"
+
+msgid "End {}?"
+msgstr "{} sonlandırılsın mı?"
+
+msgid "Restart {}?"
+msgstr "{} yeniden başlatılsın mı?"
+
+msgid "{} is still running"
+msgstr "{} hâlâ çalışıyor"
+
+msgid "Command copied"
+msgstr "Komut kopyalandı"
+
+msgid "{} read, {} written"
+msgstr "{} okuma, {} yazma"
+
+msgid "systemd unit"
+msgstr "systemd birimi"
+
+msgid "Command"
+msgstr "Komut"
+
+msgid "Program file"
+msgstr "Program dosyası"
+
+msgid "Started by"
+msgstr "Başlatan"
+
+msgid "Running for"
+msgstr "Çalışma süresi"
+
+msgid "Control group"
+msgstr "Denetim grubu"
+
+msgid "Custom ({})"
+msgstr "Özel ({})"
+
+msgid "Limits"
+msgstr "Sınırlar"
+
+msgid "Keeps a greedy app in check without closing it. Lasts until the app exits."
+msgstr "Aç gözlü bir uygulamayı kapatmadan dizginler. Uygulama kapanana kadar geçerlidir."
+
+msgid "No limit"
+msgstr "Sınır yok"
+
+msgid "{} core(s)"
+msgstr "{} çekirdek"
+
+msgid "{} of a core"
+msgstr "Bir çekirdeğin {} kadarı"
+
+msgid "Above this it is slowed down and moved to swap, not killed"
+msgstr "Aşınca öldürülmez; yavaşlatılır ve takasa taşınır"
+
+msgid "Open files"
+msgstr "Açık dosyalar"
+
+msgid "Listening on ports"
+msgstr "Dinlediği portlar"
+
+msgid "and {} more"
+msgstr "ve {} tane daha"

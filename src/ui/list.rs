@@ -1,0 +1,902 @@
+use super::{Ctx, Page};
+use crate::actions;
+use crate::collect::proc::Proc;
+use crate::fmt;
+use crate::i18n::{t, tf};
+use crate::model::{Key, Kind, Usage};
+use adw::prelude::*;
+use gtk::{gdk, gio, glib};
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+#[derive(Clone)]
+pub struct Row {
+    pub key: Key,
+    pub depth: u32,
+    pub expandable: bool,
+    pub expanded: bool,
+    pub name: Rc<str>,
+    pub note: String,
+    pub icon: Option<gio::Icon>,
+    pub usage: Usage,
+    /// Including descendants; what the tree is sorted by.
+    pub total: Usage,
+    pub io_known: bool,
+    pub pid: Option<u32>,
+    pub user: Rc<str>,
+    pub paused: bool,
+    pub limited: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    Apps,
+    Services,
+    Processes,
+    Tree,
+}
+
+const MODES: [(Mode, &str); 4] =
+    [(Mode::Apps, "apps"), (Mode::Services, "services"), (Mode::Processes, "processes"), (Mode::Tree, "tree")];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Col {
+    Name,
+    Cpu,
+    Mem,
+    Disk,
+    Gpu,
+    Swap,
+    Vram,
+    Read,
+    Write,
+    Threads,
+    User,
+    Pid,
+}
+
+const COLS: [(Col, &str, bool); 12] = [
+    (Col::Name, "name", true),
+    (Col::Cpu, "cpu", true),
+    (Col::Mem, "mem", true),
+    (Col::Disk, "disk", true),
+    (Col::Gpu, "gpu", true),
+    (Col::Vram, "vram", false),
+    (Col::Swap, "swap", false),
+    (Col::Read, "read", false),
+    (Col::Write, "write", false),
+    (Col::Threads, "threads", false),
+    (Col::User, "user", false),
+    (Col::Pid, "pid", true),
+];
+
+fn col_title(c: Col) -> String {
+    match c {
+        Col::Name => t("Name"),
+        Col::Cpu => t("CPU"),
+        Col::Mem => t("Memory"),
+        Col::Disk => t("Disk"),
+        Col::Gpu => t("GPU"),
+        Col::Swap => t("Swap"),
+        Col::Vram => t("Video memory"),
+        Col::Read => t("Read"),
+        Col::Write => t("Write"),
+        Col::Threads => t("Threads"),
+        Col::User => t("User"),
+        Col::Pid => t("PID"),
+    }
+}
+
+fn compare(c: Col, a: &Row, b: &Row) -> Ordering {
+    let name = |r: &Row| r.name.to_lowercase();
+    match c {
+        Col::Name => name(a).cmp(&name(b)),
+        Col::Cpu => a.total.cpu.total_cmp(&b.total.cpu),
+        Col::Mem => a.total.mem.cmp(&b.total.mem),
+        Col::Disk => (a.total.read + a.total.write).total_cmp(&(b.total.read + b.total.write)),
+        Col::Gpu => a.total.gpu.total_cmp(&b.total.gpu),
+        Col::Swap => a.total.swap.cmp(&b.total.swap),
+        Col::Vram => a.total.vram.cmp(&b.total.vram),
+        Col::Read => a.total.read.total_cmp(&b.total.read),
+        Col::Write => a.total.write.total_cmp(&b.total.write),
+        Col::Threads => a.total.threads.cmp(&b.total.threads),
+        Col::User => a.user.cmp(&b.user),
+        Col::Pid => a.pid.cmp(&b.pid),
+    }
+}
+
+fn cell_text(c: Col, r: &Row) -> String {
+    let size = |v: u64| if v == 0 { "—".into() } else { fmt::bytes(v as f64) };
+    let io = |v: f64| match () {
+        _ if !r.io_known => "?".into(),
+        _ if v < 1.0 => "—".into(),
+        _ => fmt::rate(v),
+    };
+    match c {
+        Col::Name => r.name.to_string(),
+        Col::Cpu => fmt::percent1(r.usage.cpu),
+        Col::Mem => size(r.usage.mem),
+        Col::Disk => io(r.usage.read + r.usage.write),
+        Col::Gpu if r.usage.gpu < 0.05 => "—".into(),
+        Col::Gpu => fmt::percent1(r.usage.gpu),
+        Col::Swap => size(r.usage.swap),
+        Col::Vram => size(r.usage.vram),
+        Col::Read => io(r.usage.read),
+        Col::Write => io(r.usage.write),
+        Col::Threads => r.usage.threads.to_string(),
+        Col::User => r.user.to_string(),
+        Col::Pid => r.pid.map_or(String::new(), |p| p.to_string()),
+    }
+}
+
+/// 0..=3, how much a cell should stand out.
+fn heat(c: Col, r: &Row, total_mem: u64) -> usize {
+    let level = |v: f64, s: [f64; 3]| s.iter().filter(|x| v >= **x).count();
+    match c {
+        Col::Cpu => level(r.usage.cpu as f64, [4.0, 15.0, 40.0]),
+        Col::Mem => level(r.usage.mem as f64 / total_mem.max(1) as f64, [0.05, 0.12, 0.25]),
+        Col::Disk => level(r.usage.read + r.usage.write, [1e6, 2e7, 2e8]),
+        Col::Gpu => level(r.usage.gpu as f64, [5.0, 25.0, 60.0]),
+        _ => 0,
+    }
+}
+
+type Obj = glib::BoxedAnyObject;
+type Cells = Rc<RefCell<Vec<glib::WeakRef<gtk::ColumnViewCell>>>>;
+
+pub struct ProcList {
+    ctx: Rc<Ctx>,
+    root: adw::ToolbarView,
+    store: gio::ListStore,
+    sel: gtk::SingleSelection,
+    view: gtk::ColumnView,
+    scroll: gtk::ScrolledWindow,
+    search: gtk::SearchEntry,
+    search_bar: gtk::SearchBar,
+    toggles: adw::ToggleGroup,
+    bar: gtk::Revealer,
+    bar_name: gtk::Label,
+    empty: gtk::Stack,
+    status: adw::StatusPage,
+    mode: Cell<Mode>,
+    sort: Cell<(Col, bool)>,
+    query: RefCell<String>,
+    ports: RefCell<Option<HashSet<u32>>>,
+    expanded: RefCell<HashSet<Key>>,
+    collapsed: RefCell<HashSet<Key>>,
+    objs: RefCell<HashMap<Key, Obj>>,
+    cells: Vec<(Col, Cells)>,
+    pointer: Rc<Cell<Option<Instant>>>,
+    menu: gtk::PopoverMenu,
+}
+
+fn matches(p: &Proc, q: &str, ports: Option<&HashSet<u32>>) -> bool {
+    if let Some(ports) = ports {
+        return ports.contains(&p.pid);
+    }
+    p.name.to_lowercase().contains(q)
+        || p.cmd.to_lowercase().contains(q)
+        || p.user.to_lowercase() == q
+        || p.pid.to_string() == q
+}
+
+fn is_kthreadd(k: &Key) -> bool {
+    matches!(k, Key::Proc(2, _))
+}
+
+fn proc_row(p: &Proc, depth: u32) -> Row {
+    let args = p.cmd.split_once(' ').map_or("", |x| x.1);
+    Row {
+        key: Key::Proc(p.pid, p.start),
+        depth,
+        expandable: false,
+        expanded: false,
+        name: p.name.as_ref().into(),
+        note: args.chars().take(160).collect(),
+        icon: None,
+        usage: Usage::of(p),
+        total: Usage::of(p),
+        io_known: p.read.is_some() || p.kernel,
+        pid: Some(p.pid),
+        user: p.user.as_ref().into(),
+        paused: p.state == 'T',
+        limited: false,
+    }
+}
+
+impl ProcList {
+    pub fn new(ctx: &Rc<Ctx>) -> Rc<Self> {
+        let store = gio::ListStore::new::<Obj>();
+        let sel = gtk::SingleSelection::builder().model(&store).autoselect(false).can_unselect(true).build();
+        let view = gtk::ColumnView::builder()
+            .model(&sel)
+            .show_column_separators(false)
+            .reorderable(false)
+            .vexpand(true)
+            .build();
+        view.add_css_class("proc-list");
+        let scroll = gtk::ScrolledWindow::builder().child(&view).vexpand(true).build();
+        let search = gtk::SearchEntry::builder()
+            .placeholder_text(t("Name, command, user, PID or :port"))
+            .hexpand(true)
+            .build();
+        let search_bar =
+            gtk::SearchBar::builder().child(&adw::Clamp::builder().maximum_size(500).child(&search).build()).build();
+        search_bar.connect_entry(&search);
+        search_bar.set_key_capture_widget(Some(&view));
+
+        let toggles = adw::ToggleGroup::new();
+        for ((_, id), label) in MODES.iter().zip([t("Apps"), t("Services"), t("Processes"), t("Tree")]) {
+            toggles.add(adw::Toggle::builder().name(*id).label(label).build());
+        }
+        let head = adw::HeaderBar::builder().title_widget(&toggles).build();
+        let find = gtk::ToggleButton::builder().icon_name("system-search-symbolic").tooltip_text(t("Search")).build();
+        find.bind_property("active", &search_bar, "search-mode-enabled").bidirectional().sync_create().build();
+        head.pack_start(&find);
+
+        let bar_name = gtk::Label::builder()
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["heading"])
+            .build();
+        let actions = gtk::Box::builder()
+            .spacing(8)
+            .margin_top(6)
+            .margin_bottom(6)
+            .margin_start(12)
+            .margin_end(12)
+            .build();
+        actions.append(&bar_name);
+        actions.append(&gtk::Button::builder().label(t("Details")).action_name("win.details").build());
+        actions.append(&gtk::Button::builder().label(t("Pause")).action_name("win.pause").build());
+        actions.append(&gtk::Button::builder().label(t("Resume")).action_name("win.resume").build());
+        actions.append(
+            &gtk::Button::builder().label(t("End")).action_name("win.end").css_classes(["destructive-action"]).build(),
+        );
+        // Only the applicable one of pause/resume is shown.
+        for b in ["win.pause", "win.resume"] {
+            let mut c = actions.first_child();
+            while let Some(w) = c {
+                if w.downcast_ref::<gtk::Button>().is_some_and(|x| x.action_name().as_deref() == Some(b)) {
+                    w.bind_property("sensitive", &w, "visible").sync_create().build();
+                }
+                c = w.next_sibling();
+            }
+        }
+        let bar = gtk::Revealer::builder()
+            .child(&actions)
+            .transition_type(gtk::RevealerTransitionType::SlideUp)
+            .build();
+
+        let status = adw::StatusPage::builder().icon_name("system-search-symbolic").title(t("No Results")).build();
+        let empty = gtk::Stack::new();
+        empty.add_named(&scroll, Some("list"));
+        empty.add_named(&status, Some("empty"));
+
+        let root = adw::ToolbarView::builder().content(&empty).build();
+        root.add_top_bar(&head);
+        root.add_top_bar(&search_bar);
+        root.add_bottom_bar(&bar);
+
+        let menu = gtk::PopoverMenu::from_model(gio::MenuModel::NONE);
+        menu.set_has_arrow(false);
+        menu.set_halign(gtk::Align::Start);
+        menu.set_parent(&root);
+        let m = menu.clone();
+        root.connect_destroy(move |_| m.unparent());
+
+        let mode = ctx.settings.get("mode").and_then(|m| MODES.iter().find(|x| x.1 == m).map(|x| x.0));
+        let mode = mode.unwrap_or(Mode::Apps);
+        toggles.set_active_name(MODES.iter().find(|m| m.0 == mode).map(|m| m.1));
+
+        let this = Rc::new(ProcList {
+            ctx: ctx.clone(),
+            root,
+            store,
+            sel,
+            view: view.clone(),
+            scroll,
+            search,
+            search_bar,
+            toggles,
+            bar,
+            bar_name,
+            empty,
+            status,
+            mode: Cell::new(mode),
+            sort: Cell::new((Col::Cpu, true)),
+            query: Default::default(),
+            ports: Default::default(),
+            expanded: Default::default(),
+            collapsed: Default::default(),
+            objs: Default::default(),
+            cells: COLS.iter().map(|c| (c.0, Cells::default())).collect(),
+            pointer: Rc::new(Cell::new(None)),
+            menu,
+        });
+        this.columns();
+        this.signals();
+        this
+    }
+
+    fn columns(self: &Rc<Self>) {
+        let shown = self.ctx.settings.get("columns");
+        let win = self.ctx.window.upgrade().expect("window");
+        let header = gio::Menu::new();
+        for (c, id, _) in COLS.iter().skip(1) {
+            header.append(Some(&col_title(*c)), Some(&format!("win.col-{id}")));
+        }
+        for ((c, id, default), (_, cells)) in COLS.iter().zip(&self.cells) {
+            let c = *c;
+            let f = gtk::SignalListItemFactory::new();
+            let (cs, weak) = (cells.clone(), Rc::downgrade(self));
+            f.connect_setup(move |_, item| {
+                let item = item.downcast_ref::<gtk::ColumnViewCell>().unwrap();
+                if let Some(l) = weak.upgrade() {
+                    let w = l.make_cell(c, item);
+                    item.set_child(Some(&w));
+                }
+                let mut cs = cs.borrow_mut();
+                cs.retain(|x| x.upgrade().is_some());
+                cs.push(item.downgrade());
+            });
+            let weak = Rc::downgrade(self);
+            f.connect_bind(move |_, item| {
+                if let Some(l) = weak.upgrade() {
+                    l.paint(c, item.downcast_ref().unwrap());
+                }
+            });
+            let col = gtk::ColumnViewColumn::builder()
+                .title(col_title(c))
+                .factory(&f)
+                .id(*id)
+                .expand(c == Col::Name)
+                .resizable(true)
+                .header_menu(&header)
+                // Sorting happens in rebuild(); this only gives the header its arrow.
+                .sorter(&gtk::CustomSorter::new(|_, _| gtk::Ordering::Equal))
+                .build();
+            self.view.append_column(&col);
+            if c == Col::Name {
+                continue;
+            }
+            let on = shown.as_ref().map_or(*default, |s| s.split(',').any(|x| x == *id));
+            col.set_visible(on);
+            let a = gio::SimpleAction::new_stateful(&format!("col-{id}"), None, &on.to_variant());
+            let weak = Rc::downgrade(self);
+            a.connect_activate(move |a, _| {
+                let on = !a.state().and_then(|s| s.get::<bool>()).unwrap_or(false);
+                a.set_state(&on.to_variant());
+                col.set_visible(on);
+                if let Some(l) = weak.upgrade() {
+                    let cols: Vec<gtk::ColumnViewColumn> = l.view.columns().iter().flatten().collect();
+                    let v: Vec<String> =
+                        cols.iter().filter(|c| c.is_visible()).filter_map(|c| Some(c.id()?.to_string())).collect();
+                    l.ctx.settings.set("columns", &v.join(","));
+                }
+            });
+            win.add_action(&a);
+        }
+        self.sort_by(Col::Cpu, true);
+        // GTK has no property for this: line numeric headers up with their right-aligned cells.
+        let mut title = self.view.first_child().and_then(|h| h.first_child());
+        for (c, _, _) in COLS {
+            let Some(w) = title else { break };
+            if !matches!(c, Col::Name | Col::User) {
+                if let Some(b) = w.first_child() {
+                    b.set_halign(gtk::Align::End);
+                }
+            }
+            title = w.next_sibling();
+        }
+    }
+
+    fn sort_by(&self, c: Col, desc: bool) {
+        let i = COLS.iter().position(|x| x.0 == c).unwrap_or(0);
+        let col = self.view.columns().item(i as u32).and_downcast::<gtk::ColumnViewColumn>();
+        let dir = if desc { gtk::SortType::Descending } else { gtk::SortType::Ascending };
+        self.view.sort_by_column(col.as_ref(), dir);
+    }
+
+    fn make_cell(self: &Rc<Self>, c: Col, item: &gtk::ColumnViewCell) -> gtk::Widget {
+        let w: gtk::Widget = if c == Col::Name {
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            b.set_width_request(210);
+            let ex = gtk::Button::builder()
+                .css_classes(["flat", "expander"])
+                .valign(gtk::Align::Center)
+                .focusable(false)
+                .build();
+            let (weak, it) = (Rc::downgrade(self), item.downgrade());
+            ex.connect_clicked(move |_| {
+                let key = it.upgrade().and_then(|i| row_of(&i.item())).map(|r| r.key);
+                if let (Some(l), Some(k)) = (weak.upgrade(), key) {
+                    l.toggle(&k, None);
+                }
+            });
+            b.append(&ex);
+            b.append(&gtk::Image::builder().pixel_size(20).build());
+            let e = gtk::pango::EllipsizeMode::End;
+            b.append(&gtk::Label::builder().xalign(0.0).ellipsize(e).build());
+            b.append(&gtk::Label::builder().css_classes(["badge"]).build());
+            b.append(
+                &gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(e).css_classes(["dim-label", "caption"]).build(),
+            );
+            b.upcast()
+        } else {
+            let x = if c == Col::User { 0.0 } else { 1.0 };
+            gtk::Label::builder()
+                .xalign(x)
+                .css_classes(["numeric", "numeric-cell"])
+                .width_chars(if matches!(c, Col::Cpu | Col::Gpu | Col::Pid | Col::Threads) { 7 } else { 10 })
+                .build()
+                .upcast()
+        };
+        let g = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
+        let (weak, it, ww) = (Rc::downgrade(self), item.downgrade(), w.downgrade());
+        g.connect_pressed(move |_, _, x, y| {
+            let (Some(l), Some(it), Some(w)) = (weak.upgrade(), it.upgrade(), ww.upgrade()) else { return };
+            l.sel.set_selected(it.position());
+            let p = w.compute_point(&l.root, &gtk::graphene::Point::new(x as f32, y as f32));
+            let p = p.unwrap_or(gtk::graphene::Point::new(0.0, 0.0));
+            l.popup(p.x() as i32, p.y() as i32);
+        });
+        w.add_controller(g);
+        w
+    }
+
+    fn paint(&self, c: Col, cell: &gtk::ColumnViewCell) {
+        let (Some(r), Some(w)) = (row_of(&cell.item()), cell.child()) else { return };
+        if c != Col::Name {
+            let l = w.downcast_ref::<gtk::Label>().unwrap();
+            l.set_label(&cell_text(c, &r));
+            let h = heat(c, &r, self.ctx.snap.borrow().mem.total);
+            for i in 1..=3 {
+                let class = ["", "heat-1", "heat-2", "heat-3"][i];
+                if i == h { l.add_css_class(class) } else { l.remove_css_class(class) }
+            }
+            let hidden = !r.io_known && matches!(c, Col::Disk | Col::Read | Col::Write);
+            let tip = hidden.then(|| t("Only an administrator can see this for other users' processes"));
+            l.set_tooltip_text(tip.as_deref());
+            return;
+        }
+        let mut kids = Vec::new();
+        let mut k = w.first_child();
+        while let Some(x) = k {
+            k = x.next_sibling();
+            kids.push(x);
+        }
+        let ex = kids[0].downcast_ref::<gtk::Button>().unwrap();
+        w.set_margin_start(r.depth.min(12) as i32 * 20);
+        ex.set_icon_name(if r.expanded { "pan-down-symbolic" } else { "pan-end-symbolic" });
+        ex.set_opacity(if r.expandable { 1.0 } else { 0.0 });
+        ex.set_sensitive(r.expandable);
+        ex.set_tooltip_text(r.expandable.then(|| if r.expanded { t("Collapse") } else { t("Expand") }).as_deref());
+        let img = kids[1].downcast_ref::<gtk::Image>().unwrap();
+        img.set_visible(r.icon.is_some());
+        if let Some(i) = &r.icon {
+            img.set_from_gicon(i);
+        }
+        kids[2].downcast_ref::<gtk::Label>().unwrap().set_label(&r.name);
+        let badge = kids[3].downcast_ref::<gtk::Label>().unwrap();
+        badge.set_visible(r.paused || r.limited);
+        badge.set_label(&if r.paused { t("Paused") } else { t("Limited") });
+        let note = kids[4].downcast_ref::<gtk::Label>().unwrap();
+        note.set_label(&r.note);
+    }
+
+    fn signals(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.toggles.connect_active_name_notify(move |g| {
+            let Some(l) = weak.upgrade() else { return };
+            let name = g.active_name().unwrap_or_default();
+            if let Some(m) = MODES.iter().find(|m| m.1 == name) {
+                l.mode.set(m.0);
+                l.ctx.settings.set("mode", m.1);
+                l.pointer.set(None);
+                l.rebuild();
+                l.scroll.vadjustment().set_value(0.0);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.search.connect_search_changed(move |e| {
+            if let Some(l) = weak.upgrade() {
+                l.on_query(e.text().trim().to_lowercase());
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.sel.connect_selected_item_notify(move |_| {
+            if let Some(l) = weak.upgrade() {
+                l.on_selection();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.view.connect_activate(move |v, _| {
+            if weak.upgrade().is_some() {
+                let _ = gtk::prelude::WidgetExt::activate_action(v, "win.details", None);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        let sorter = self.view.sorter().and_downcast::<gtk::ColumnViewSorter>().expect("column view sorter");
+        sorter.connect_changed(move |s, _| {
+            let Some(l) = weak.upgrade() else { return };
+            let id = s.primary_sort_column().and_then(|c| c.id());
+            let Some(c) = COLS.iter().find(|c| Some(c.1) == id.as_deref()).map(|c| c.0) else { return };
+            let desc = s.primary_sort_order() == gtk::SortType::Descending;
+            // The biggest consumer is what people look for: numbers start in descending order.
+            let numeric = !matches!(c, Col::Name | Col::User | Col::Pid);
+            if l.sort.get().0 != c && numeric && !desc {
+                l.sort.set((c, true));
+                let l = l.clone();
+                glib::idle_add_local_once(move || l.sort_by(c, true));
+                return;
+            }
+            l.sort.set((c, desc));
+            l.pointer.set(None);
+            l.rebuild();
+        });
+        // Rows must not jump away from under the pointer while someone is aiming at one.
+        let m = gtk::EventControllerMotion::new();
+        let p = self.pointer.clone();
+        m.connect_motion(move |_, _, _| p.set(Some(Instant::now())));
+        let p = self.pointer.clone();
+        m.connect_leave(move |_| p.set(None));
+        self.view.add_controller(m);
+
+        let k = gtk::EventControllerKey::new();
+        k.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(self);
+        k.connect_key_pressed(move |_, key, _, state| {
+            let Some(l) = weak.upgrade() else { return glib::Propagation::Proceed };
+            let Some(r) = l.selected() else { return glib::Propagation::Proceed };
+            match key {
+                gdk::Key::Left if r.expandable => l.toggle(&r.key, Some(false)),
+                gdk::Key::Right if r.expandable => l.toggle(&r.key, Some(true)),
+                gdk::Key::Menu => l.popup(60, 120),
+                gdk::Key::F10 if state.contains(gdk::ModifierType::SHIFT_MASK) => l.popup(60, 120),
+                gdk::Key::Delete => {
+                    let a = if state.contains(gdk::ModifierType::SHIFT_MASK) { "win.kill" } else { "win.end" };
+                    let _ = gtk::prelude::WidgetExt::activate_action(&l.view, a, None);
+                }
+                _ => return glib::Propagation::Proceed,
+            }
+            glib::Propagation::Stop
+        });
+        self.view.add_controller(k);
+
+        let win = self.ctx.window.upgrade().expect("window");
+        let c = self.ctx.clone();
+        super::simple(&win, "search", move |_| {
+            if let (Some(l), Some(show)) = (c.list.get(), c.show.get()) {
+                show("list");
+                l.search_bar.set_search_mode(true);
+                l.search.grab_focus();
+            }
+        });
+        if let Some(app) = win.application() {
+            app.set_accels_for_action("win.search", &["<Control>f"]);
+        }
+    }
+
+    fn popup(&self, x: i32, y: i32) {
+        let Some(r) = self.selected() else { return };
+        self.menu.set_menu_model(Some(&super::ops::menu(&self.ctx, &r)));
+        self.menu.set_pointing_to(Some(&gdk::Rectangle::new(x, y, 1, 1)));
+        self.menu.popup();
+    }
+
+    pub fn selected(&self) -> Option<Row> {
+        row_of(&self.sel.selected_item())
+    }
+
+    fn on_selection(&self) {
+        let r = self.selected();
+        self.bar.set_reveal_child(r.is_some());
+        if let Some(r) = &r {
+            self.bar_name.set_label(&r.name);
+        }
+        super::ops::sync(&self.ctx, r.as_ref());
+    }
+
+    fn on_query(self: &Rc<Self>, q: String) {
+        *self.query.borrow_mut() = q.clone();
+        *self.ports.borrow_mut() = None;
+        self.pointer.set(None);
+        let port = q.strip_prefix(':').map(|p| p.parse::<u16>());
+        self.status.set_description(port.is_some().then(|| t("Ports of other users' processes are not visible")).as_deref());
+        match port {
+            Some(Ok(port)) => {
+                let l = self.clone();
+                glib::spawn_future_local(async move {
+                    let pids = gio::spawn_blocking(move || actions::listeners(port)).await.unwrap_or_default();
+                    if *l.query.borrow() == q {
+                        *l.ports.borrow_mut() = Some(pids.into_iter().collect());
+                        l.rebuild();
+                    }
+                });
+            }
+            Some(Err(_)) => {}
+            None => self.rebuild(),
+        }
+    }
+
+    fn toggle(&self, k: &Key, open: Option<bool>) {
+        // The tree starts open except for kernel threads, everything else starts closed.
+        let (set, inverted) = if self.mode.get() == Mode::Tree && !is_kthreadd(k) { (&self.collapsed, true) } else { (&self.expanded, false) };
+        {
+            let mut set = set.borrow_mut();
+            let is_open = set.contains(k) != inverted;
+            let open = open.unwrap_or(!is_open);
+            if open != inverted {
+                set.insert(k.clone());
+            } else {
+                set.remove(k);
+            }
+        }
+        self.rebuild();
+    }
+
+    pub fn reveal(self: &Rc<Self>, k: &Key) {
+        self.search.set_text("");
+        self.search_bar.set_search_mode(false);
+        self.query.borrow_mut().clear();
+        *self.ports.borrow_mut() = None;
+        let mode = match k {
+            Key::Proc(..) => "processes",
+            Key::Group(_) => match self.ctx.group(k).map(|g| g.kind) {
+                Some(Kind::App) => "apps",
+                Some(Kind::Service) => "services",
+                None => {
+                    self.ctx.toast(&t("It is no longer running"));
+                    return;
+                }
+            },
+        };
+        self.toggles.set_active_name(Some(mode));
+        self.rebuild();
+        self.select(k);
+    }
+
+    fn position(&self, k: &Key) -> Option<u32> {
+        (0..self.store.n_items()).find(|i| row_of(&self.store.item(*i)).is_some_and(|r| r.key == *k))
+    }
+
+    fn select(&self, k: &Key) {
+        if let Some(i) = self.position(k) {
+            self.view.scroll_to(i, None, gtk::ListScrollFlags::SELECT | gtk::ListScrollFlags::FOCUS, None);
+        }
+    }
+
+    /// All visible rows in order. `held` keeps the previous order and appends newcomers.
+    fn rows(&self, held: Option<&HashMap<Key, usize>>) -> Vec<Row> {
+        let snap = self.ctx.snap.borrow().clone();
+        let groups = self.ctx.groups.borrow().clone();
+        let q = self.query.borrow().clone();
+        let ports = self.ports.borrow();
+        let hit = |p: &Proc| q.is_empty() || matches(p, &q, ports.as_ref());
+        let (col, desc) = self.sort.get();
+        let order = |a: &Row, b: &Row| {
+            if let Some(h) = held {
+                let at = |r: &Row| h.get(&r.key).copied().unwrap_or(usize::MAX);
+                return at(a).cmp(&at(b));
+            }
+            let o = compare(col, a, b);
+            // Ties fall back to a fixed order, or idle rows would shuffle on every update.
+            (if desc { o.reverse() } else { o })
+                .then_with(|| compare(Col::Name, a, b))
+                .then_with(|| a.pid.cmp(&b.pid))
+        };
+        let mut out = Vec::new();
+        match self.mode.get() {
+            m @ (Mode::Apps | Mode::Services) => {
+                let kind = if m == Mode::Apps { Kind::App } else { Kind::Service };
+                let open = self.expanded.borrow();
+                let mut top: Vec<(Row, Vec<Row>)> = Vec::new();
+                for g in groups.iter().filter(|g| g.kind == kind) {
+                    let by_name = q.is_empty() || (ports.is_none() && g.name.to_lowercase().contains(&q));
+                    let mut kids: Vec<Row> = g
+                        .procs
+                        .iter()
+                        .map(|&i| &snap.procs[i])
+                        .filter(|p| by_name || hit(p))
+                        .map(|p| proc_row(p, 1))
+                        .collect();
+                    if kids.is_empty() {
+                        continue;
+                    }
+                    let expanded = open.contains(&g.key) || (!q.is_empty() && !by_name);
+                    let n = g.procs.len();
+                    let user_unit = g.units.iter().filter(|u| u.1);
+                    let first = &snap.procs[g.procs[0]];
+                    let row = Row {
+                        key: g.key.clone(),
+                        depth: 0,
+                        expandable: true,
+                        expanded,
+                        name: g.name.clone(),
+                        note: if n > 1 { tf("{} processes", &[&n.to_string()]) } else { String::new() },
+                        icon: Some(g.icon.clone()),
+                        usage: g.usage.clone(),
+                        total: g.usage.clone(),
+                        io_known: g.procs.iter().any(|&i| snap.procs[i].read.is_some() || snap.procs[i].kernel),
+                        pid: None,
+                        user: first.user.as_ref().into(),
+                        paused: g.procs.iter().all(|&i| snap.procs[i].state == 'T')
+                            || user_unit.clone().any(|u| actions::frozen(&u.2)),
+                        limited: user_unit.clone().any(|u| actions::limits(&u.2) != Default::default()),
+                    };
+                    if expanded {
+                        kids.sort_by(order);
+                    } else {
+                        kids.clear();
+                    }
+                    top.push((row, kids));
+                }
+                top.sort_by(|a, b| order(&a.0, &b.0));
+                for (r, k) in top {
+                    out.push(r);
+                    out.extend(k);
+                }
+            }
+            Mode::Processes => {
+                out = snap.procs.iter().filter(|p| hit(p)).map(|p| proc_row(p, 0)).collect();
+                out.sort_by(order);
+            }
+            Mode::Tree => {
+                let idx: HashMap<u32, usize> = snap.procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
+                // While searching, keep the ancestors of every hit so that its place stays visible.
+                let mut keep: HashSet<u32> = HashSet::new();
+                for p in snap.procs.iter().filter(|p| hit(p)) {
+                    let mut pid = p.pid;
+                    while keep.insert(pid) {
+                        match idx.get(&pid).map(|&i| snap.procs[i].ppid) {
+                            Some(pp) if idx.contains_key(&pp) => pid = pp,
+                            _ => break,
+                        }
+                    }
+                }
+                let mut totals: HashMap<u32, Usage> = HashMap::new();
+                for p in &snap.procs {
+                    let (u, mut at) = (Usage::of(p), p);
+                    // The limit only guards against a loop in an inconsistent snapshot.
+                    for _ in 0..64 {
+                        totals.entry(at.pid).or_default().add(&u);
+                        match idx.get(&at.ppid) {
+                            Some(&i) => at = &snap.procs[i],
+                            None => break,
+                        }
+                    }
+                }
+                let mut kids: HashMap<u32, Vec<Row>> = HashMap::new();
+                for p in snap.procs.iter().filter(|p| keep.contains(&p.pid)) {
+                    let parent = if idx.contains_key(&p.ppid) { p.ppid } else { 0 };
+                    let mut r = proc_row(p, 0);
+                    r.total = totals.remove(&p.pid).unwrap_or_default();
+                    kids.entry(parent).or_default().push(r);
+                }
+                for v in kids.values_mut() {
+                    v.sort_by(order);
+                }
+                let (closed, opened) = (self.collapsed.borrow(), self.expanded.borrow());
+                let is_open = |k: &Key| if is_kthreadd(k) { opened.contains(k) } else { !closed.contains(k) };
+                let mut stack: Vec<Row> = kids.remove(&0).unwrap_or_default();
+                stack.reverse();
+                while let Some(mut r) = stack.pop() {
+                    let children = r.pid.and_then(|p| kids.remove(&p)).unwrap_or_default();
+                    r.expandable = !children.is_empty();
+                    r.expanded = r.expandable && (is_open(&r.key) || !q.is_empty());
+                    if r.expandable && !r.expanded {
+                        r.usage = r.total.clone();
+                    }
+                    if r.expanded {
+                        for mut c in children.into_iter().rev() {
+                            c.depth = r.depth + 1;
+                            stack.push(c);
+                        }
+                    }
+                    out.push(r);
+                }
+            }
+        }
+        out
+    }
+
+    fn rebuild(&self) {
+        if self.ctx.snap.borrow().procs.is_empty() {
+            return;
+        }
+        let aiming = self.pointer.get().is_some_and(|t| t.elapsed() < Duration::from_secs(3)) || self.menu.is_visible();
+        let held: Option<HashMap<Key, usize>> = aiming.then(|| {
+            (0..self.store.n_items())
+                .filter_map(|i| Some((row_of(&self.store.item(i))?.key, i as usize)))
+                .collect()
+        });
+        let rows = self.rows(held.as_ref());
+        self.empty.set_visible_child_name(if rows.is_empty() { "empty" } else { "list" });
+
+        let mut old = self.objs.borrow_mut();
+        let mut new = HashMap::with_capacity(rows.len());
+        let mut target: Vec<Obj> = Vec::with_capacity(rows.len());
+        for r in rows {
+            let k = r.key.clone();
+            let o = match old.remove(&k) {
+                Some(o) => {
+                    *o.borrow_mut::<Row>() = r;
+                    o
+                }
+                None => Obj::new(r),
+            };
+            target.push(o.clone());
+            new.insert(k, o);
+        }
+        *old = new;
+        drop(old);
+
+        // Touch only the span that changed; GTK then keeps focus, selection and scrolling intact.
+        let n = self.store.n_items() as usize;
+        let same = |i: usize, j: usize| self.store.item(i as u32).as_ref() == Some(target[j].upcast_ref());
+        let mut a = 0;
+        while a < n && a < target.len() && same(a, a) {
+            a += 1;
+        }
+        let mut z = 0;
+        while z < n - a && z < target.len() - a && same(n - 1 - z, target.len() - 1 - z) {
+            z += 1;
+        }
+        if a + z < n || a + z < target.len() {
+            let adj = self.scroll.vadjustment();
+            let at = adj.value();
+            self.store.splice(a as u32, (n - a - z) as u32, &target[a..target.len() - z]);
+            adj.set_value(at);
+        }
+        for (c, cells) in &self.cells {
+            for cell in cells.borrow().iter().filter_map(|c| c.upgrade()) {
+                self.paint(*c, &cell);
+            }
+        }
+        if let Some(r) = self.selected() {
+            super::ops::sync(&self.ctx, Some(&r));
+        }
+    }
+}
+
+#[cfg(debug_assertions)]
+impl ProcList {
+    pub fn set_query(&self, q: &str) {
+        self.search_bar.set_search_mode(!q.is_empty());
+        self.search.set_text(q);
+    }
+    pub fn select_named(&self, n: &str) {
+        let k = (0..self.store.n_items()).filter_map(|i| row_of(&self.store.item(i))).find(|r| &*r.name == n);
+        if let Some(r) = k {
+            self.select(&r.key);
+        }
+    }
+    pub fn dump(&self) -> String {
+        let sel = self.selected().map(|r| r.name.to_string()).unwrap_or_default();
+        let mut s = format!("selected={sel} mode={:?} sort={:?}\n", self.mode.get(), self.sort.get());
+        for r in (0..self.store.n_items()).filter_map(|i| row_of(&self.store.item(i))) {
+            let cols: Vec<String> = COLS.iter().skip(1).map(|c| cell_text(c.0, &r)).collect();
+            let badge = if r.paused { "[paused]" } else if r.limited { "[limited]" } else { "" };
+            s += &format!("{}{}{badge} | {} | {}\n", "  ".repeat(r.depth as usize), r.name, r.note, cols.join(" | "));
+        }
+        s
+    }
+}
+
+fn row_of(o: &Option<glib::Object>) -> Option<Row> {
+    Some(o.as_ref()?.downcast_ref::<Obj>()?.borrow::<Row>().clone())
+}
+
+impl Page for ProcList {
+    fn root(&self) -> gtk::Widget {
+        self.root.clone().upcast()
+    }
+    fn update(&self, _: &Rc<Ctx>) {
+        self.rebuild();
+    }
+}

@@ -1,0 +1,18 @@
+.numeric-cell { padding: 3px 8px; border-radius: 6px; }
+.heat-1 { background: color-mix(in srgb, var(--accent-bg-color) 12%, transparent); }
+.heat-2 { background: color-mix(in srgb, var(--accent-bg-color) 28%, transparent); }
+.heat-3 { background: color-mix(in srgb, var(--accent-bg-color) 48%, transparent); font-weight: bold; }
+.metric { padding: 14px; }
+.metric .value, .tile .value { font-size: 1.45em; font-weight: 800; }
+.tile { padding: 10px 14px; }
+.badge { font-size: 0.78em; font-weight: bold; padding: 1px 7px; border-radius: 99px;
+  background: color-mix(in srgb, currentColor 13%, transparent); }
+.expander { min-width: 22px; min-height: 22px; padding: 0; }
+.proc-list > listview > row { min-height: 34px; }
+.proc-list cell { padding-top: 2px; padding-bottom: 2px; }
+.finding-warning image.sev { color: var(--warning-color); }
+.finding-critical image.sev { color: var(--error-color); }
+.finding-notice image.sev { color: var(--accent-color); }
+.calm image.sev { color: var(--success-color); }
+.bar-cpu progress { background: #338ced; }
+.bar-mem progress { background: #8a74ea; }
