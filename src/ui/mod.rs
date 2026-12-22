@@ -676,6 +676,9 @@ fn debug_actions(w: &Rc<Window>, win: &adw::ApplicationWindow) {
     add("select", Box::new(move |n| c.list.get().unwrap().select_named(n)));
     let c = w.ctx.clone();
     add("dump", Box::new(move |path| std::fs::write(path, c.list.get().unwrap().dump()).unwrap()));
+    // Opens the menu of the selected row and saves a picture of it.
+    let c = w.ctx.clone();
+    add("menu", Box::new(move |path| c.list.get().unwrap().shoot_menu(path.into())));
     let weak = win.downgrade();
     add("win", Box::new(move |a| {
         let _ = gtk::prelude::WidgetExt::activate_action(&weak.upgrade().unwrap(), a, None);

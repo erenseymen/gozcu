@@ -585,7 +585,23 @@ impl ProcList {
         let Some(r) = self.selected() else { return };
         self.menu.set_menu_model(Some(&super::ops::menu(&self.ctx, &r)));
         self.menu.set_pointing_to(Some(&gdk::Rectangle::new(x, y, 1, 1)));
-        self.menu.popup();
+        // GTK adds the lines between sections when idle. Opened before that, the menu is too short and scrolls.
+        let m = self.menu.clone();
+        glib::idle_add_local_once(move || m.popup());
+    }
+
+    /// Opens the menu of the selected row, saves a picture of it and says whether all of it is visible.
+    #[cfg(debug_assertions)]
+    pub fn shoot_menu(&self, path: String) {
+        self.popup(300, 200);
+        let m = self.menu.clone();
+        glib::timeout_add_local_once(Duration::from_millis(600), move || {
+            eprintln!("menu: {} px high, needs {}", m.height(), m.preferred_size().1.height());
+            let s = gtk::Snapshot::new();
+            gtk::WidgetPaintable::new(Some(&m)).snapshot(&s, m.width() as f64, m.height() as f64);
+            m.renderer().unwrap().render_texture(s.to_node().unwrap(), None).save_to_png(path).unwrap();
+            m.popdown();
+        });
     }
 
     pub fn selected(&self) -> Option<Row> {
