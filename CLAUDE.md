@@ -1,8 +1,8 @@
 # Gözcü
 
 ## Commands
-- `make build && make install` - release build, then copy to `~/.local`; `install` never compiles, so build first
-- `systemctl --user daemon-reload && systemctl --user try-restart gozcu gozcu-tray gozcu-guard` - after `make install`; running services keep the old binary until then
+- `make flatpak` - build and install the system Flatpak, the only installation wanted on this computer; do not use `make install` here, it would put a second copy in `~/.local`
+- `systemctl --user try-restart gozcu-flatpak gozcu-flatpak-tray gozcu-flatpak-guard` - after `make flatpak`; running services keep the old version until then
 - `cargo test` - debug profile; a cold build takes over a minute, the tests themselves under a second
 - `gapplication action io.github.erenseymen.gozcu shot "'/abs/path.png'"` - screenshot the running window (debug builds only; more actions in `debug_actions`, `src/ui/mod.rs`)
 - Check names and grouping as text: run `target/debug/gozcu`, then the same `gapplication action …` with `page "'list'"` and `dump "'/abs/path'"`
