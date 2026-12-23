@@ -1,6 +1,7 @@
 pub mod chart;
 mod details;
 mod devices;
+mod keys;
 mod list;
 mod ops;
 mod overview;
@@ -35,6 +36,10 @@ pub struct Ctx {
     acted: Cell<bool>,
     list: OnceCell<Rc<list::ProcList>>,
     show: OnceCell<Box<dyn Fn(&str)>>,
+    /// A dialog is asking for a new shortcut, so the existing ones must not act.
+    capturing: Cell<bool>,
+    /// Called when the shortcuts change, for the texts that mention them.
+    on_keys: OnceCell<Box<dyn Fn()>>,
 }
 
 impl Ctx {
@@ -92,6 +97,13 @@ impl Settings {
     }
     pub fn set(&self, k: &str, v: &str) {
         self.file.borrow().set_string("main", k, v);
+        self.save();
+    }
+    pub fn unset(&self, k: &str) {
+        let _ = self.file.borrow().remove_key("main", k);
+        self.save();
+    }
+    fn save(&self) {
         if let Some(d) = self.path.parent() {
             let _ = std::fs::create_dir_all(d);
         }
@@ -205,8 +217,8 @@ impl Window {
         self.side.select_row(row.as_ref());
     }
 
-    /// Stops or restarts everything that moves. Returns whether the display is frozen now.
-    fn toggle_freeze(&self) -> bool {
+    /// Stops or restarts everything that moves.
+    fn toggle_freeze(&self) {
         let ctx = &self.ctx;
         if let Some(l) = self.live.take() {
             *ctx.hist.borrow_mut() = l.hist;
@@ -215,11 +227,11 @@ impl Window {
             self.sync_devices();
             self.redraw();
             ctx.refresh_soon();
-            return false;
+            return;
         }
         // Nothing to look at before the first sample.
         if ctx.snap.borrow().procs.is_empty() {
-            return false;
+            return;
         }
         ctx.acted.set(false);
         *self.live.borrow_mut() = Some(Live {
@@ -227,7 +239,6 @@ impl Window {
             snap: ctx.snap.borrow().clone(),
             groups: ctx.groups.borrow().clone(),
         });
-        true
     }
 
     fn record_behind(&self, live: &mut Live, s: Snapshot) {
@@ -327,6 +338,8 @@ pub fn build(app: &adw::Application) {
         acted: Cell::new(false),
         list: OnceCell::new(),
         show: OnceCell::new(),
+        capturing: Cell::new(false),
+        on_keys: OnceCell::new(),
     });
 
     let side = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
@@ -363,7 +376,6 @@ pub fn build(app: &adw::Application) {
     // At the bottom, so that nothing moves away from under the pointer when it appears.
     let banner = adw::Banner::builder()
         .title(t("The display is paused, recording continues"))
-        .button_label(t("Resume (P)"))
         .css_classes(["frozen"])
         .action_name("win.freeze")
         .build();
@@ -485,47 +497,40 @@ pub fn build(app: &adw::Application) {
         t("The tray icon has more options for the graph"),
         t("The tray icon and the graph are gone"),
     ]);
-    let show_state = move |frozen: bool| {
+    let weak = Rc::downgrade(&w);
+    let show_state = move || {
+        let Some(w) = weak.upgrade() else { return };
+        let frozen = w.live.borrow().is_some();
+        let hint = |s: String| keys::hint(&w.ctx, keys::FREEZE, &s);
         state.set_subtitle(&if frozen { t("Paused") } else { t("Live") });
         freeze.set_icon_name(if frozen { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" });
-        freeze.set_tooltip_text(Some(&if frozen { t("Resume the display (P)") } else { t("Pause the display (P)") }));
+        freeze.set_tooltip_text(Some(&hint(if frozen { t("Resume the display") } else { t("Pause the display") })));
+        banner.set_button_label(Some(&hint(t("Resume"))));
         banner.set_revealed(frozen);
     };
-    show_state(false);
+    let _ = ctx.on_keys.set(Box::new(show_state));
     let weak = Rc::downgrade(&w);
     simple(&win, "freeze", move |_| {
         if let Some(w) = weak.upgrade() {
-            show_state(w.toggle_freeze());
+            w.toggle_freeze();
+            if let Some(f) = w.ctx.on_keys.get() {
+                f();
+            }
         }
     });
-    // Not an accelerator: that would swallow every "p" typed into the search. Captured,
-    // because the list otherwise starts a search with whatever is typed on it.
-    let k = gtk::EventControllerKey::new();
-    k.set_propagation_phase(gtk::PropagationPhase::Capture);
-    k.connect_key_pressed(|k, key, _, state| {
-        let modified = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK;
-        let Some(win) = k.widget().and_downcast::<gtk::Window>() else { return glib::Propagation::Proceed };
-        let typing = gtk::prelude::GtkWindowExt::focus(&win).is_some_and(|f| f.is::<gtk::Editable>());
-        if key.to_lower() != gdk::Key::p || state.intersects(modified) || typing {
-            return glib::Propagation::Proceed;
-        }
-        let _ = gtk::prelude::WidgetExt::activate_action(&win, "win.freeze", None);
-        glib::Propagation::Stop
-    });
-    win.add_controller(k);
     simple(&win, "about", about);
-    simple(&win, "shortcuts", shortcuts);
-    for (i, id) in ["overview", "list"].into_iter().enumerate() {
+    let c = ctx.clone();
+    simple(&win, "shortcuts", move |_| keys::dialog(&c));
+    for id in ["overview", "list"] {
         let weak = Rc::downgrade(&w);
         simple(&win, &format!("page-{id}"), move |_| {
             if let Some(w) = weak.upgrade() {
                 w.show(id);
             }
         });
-        app.set_accels_for_action(&format!("win.page-{id}"), &[&format!("<Alt>{}", i + 1)]);
     }
-    app.set_accels_for_action("win.shortcuts", &["<Control>question"]);
-    app.set_accels_for_action("window.close", &["<Control>w", "<Control>q"]);
+    keys::install(&ctx, &win);
+    keys::apply(&ctx);
     ops::install(&ctx, &win);
     #[cfg(debug_assertions)]
     debug_actions(&w, &win);
@@ -614,35 +619,6 @@ fn about(win: &adw::ApplicationWindow) {
         // No comments: with them, the website moves from its own row into a Details page.
         .website("https://github.com/erenseymen/gozcu")
         .issue_url("https://github.com/erenseymen/gozcu/issues")
-        .build()
-        .present(Some(win));
-}
-
-fn shortcuts(win: &adw::ApplicationWindow) {
-    let page = adw::PreferencesPage::new();
-    let g = adw::PreferencesGroup::new();
-    for (k, s) in [
-        ("Ctrl+F", t("Search")),
-        ("P", t("Pause or resume the display")),
-        ("Alt+1 / Alt+2", t("Overview / list")),
-        ("← →", t("Collapse or expand a row; move through time on a chart")),
-        ("Enter", t("Details")),
-        ("Delete", t("End")),
-        ("Shift+Delete", t("Force quit")),
-        ("Ctrl+W", t("Close")),
-    ] {
-        let r = adw::ActionRow::builder().title(s).build();
-        r.add_suffix(&gtk::Label::builder().label(k).css_classes(["dim-label"]).build());
-        g.add(&r);
-    }
-    page.add(&g);
-    let v = adw::ToolbarView::builder().content(&page).build();
-    v.add_top_bar(&adw::HeaderBar::new());
-    adw::Dialog::builder()
-        .title(t("Keyboard Shortcuts"))
-        .content_width(440)
-        .content_height(540)
-        .child(&v)
         .build()
         .present(Some(win));
 }

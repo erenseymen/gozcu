@@ -54,6 +54,12 @@ pub fn t(s: &str) -> String {
     CATALOG.get().and_then(|c| c.map.get(s).cloned()).unwrap_or_else(|| s.to_string())
 }
 
+/// Marks a string that is translated later, where a call is not possible.
+#[allow(non_snake_case)]
+pub const fn N_(s: &str) -> &str {
+    s
+}
+
 /// Translate, then fill each `{}` in order.
 pub fn tf(s: &str, args: &[&str]) -> String {
     let t = t(s);

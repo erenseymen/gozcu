@@ -557,7 +557,7 @@ impl ProcList {
         let k = gtk::EventControllerKey::new();
         k.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = Rc::downgrade(self);
-        k.connect_key_pressed(move |_, key, _, state| {
+        k.connect_key_pressed(move |k, key, _, state| {
             let Some(l) = weak.upgrade() else { return glib::Propagation::Proceed };
             let Some(r) = l.selected() else { return glib::Propagation::Proceed };
             match key {
@@ -565,11 +565,7 @@ impl ProcList {
                 gdk::Key::Right if r.expandable => l.toggle(&r.key, Some(true)),
                 gdk::Key::Menu => l.popup(60, 120),
                 gdk::Key::F10 if state.contains(gdk::ModifierType::SHIFT_MASK) => l.popup(60, 120),
-                gdk::Key::Delete => {
-                    let a = if state.contains(gdk::ModifierType::SHIFT_MASK) { "win.kill" } else { "win.end" };
-                    let _ = gtk::prelude::WidgetExt::activate_action(&l.view, a, None);
-                }
-                _ => return glib::Propagation::Proceed,
+                _ => return super::keys::on_row(&l.ctx, k, key, state),
             }
             glib::Propagation::Stop
         });
@@ -584,9 +580,6 @@ impl ProcList {
                 l.search.grab_focus();
             }
         });
-        if let Some(app) = win.application() {
-            app.set_accels_for_action("win.search", &["<Control>f"]);
-        }
     }
 
     fn popup(&self, x: i32, y: i32) {

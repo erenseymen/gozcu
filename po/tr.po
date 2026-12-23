@@ -34,9 +34,6 @@ msgstr "{} süreç"
 msgid "Search"
 msgstr "Ara"
 
-msgid "Overview / list"
-msgstr "Genel bakış / liste"
-
 msgid "Collapse or expand a row; move through time on a chart"
 msgstr "Satırı daralt veya genişlet; grafikte zamanda gezin"
 
@@ -511,14 +508,11 @@ msgstr "Canlı"
 msgid "The display is paused, recording continues"
 msgstr "Görüntü duraklatıldı, kayıt sürüyor"
 
-msgid "Resume (P)"
-msgstr "Sürdür (P)"
+msgid "Pause the display"
+msgstr "Görüntüyü duraklat"
 
-msgid "Pause the display (P)"
-msgstr "Görüntüyü duraklat (P)"
-
-msgid "Resume the display (P)"
-msgstr "Görüntüyü sürdür (P)"
+msgid "Resume the display"
+msgstr "Görüntüyü sürdür"
 
 msgid "Pause or resume the display"
 msgstr "Görüntüyü duraklat veya sürdür"
@@ -570,3 +564,42 @@ msgstr "Sağ Alt"
 
 msgid "Let Clicks Through"
 msgstr "Tıklamaları Alttakine Geçir"
+
+msgid "Press the new shortcut. Backspace turns the shortcut off, Esc cancels."
+msgstr "Yeni kısayola basın. Backspace kısayolu kapatır, Esc vazgeçer."
+
+msgid "{} is needed for something else. Press another shortcut."
+msgstr "{} başka bir iş için gerekli. Başka bir kısayola basın."
+
+msgid "{} is already the shortcut for “{}”."
+msgstr "{} zaten “{}” kısayolu."
+
+msgid "Replace"
+msgstr "Değiştir"
+
+msgid "Reset All"
+msgstr "Tümünü Sıfırla"
+
+msgid "Return every shortcut to its default"
+msgstr "Bütün kısayolları varsayılana döndür"
+
+msgid "Click a shortcut to change it"
+msgstr "Değiştirmek için bir kısayola tıklayın"
+
+msgid "Reset to Default"
+msgstr "Varsayılana Döndür"
+
+msgid "Off"
+msgstr "Kapalı"
+
+msgid "All shortcuts are back to their defaults"
+msgstr "Bütün kısayollar varsayılana döndü"
+
+msgid "Undo"
+msgstr "Geri Al"
+
+msgid "Fixed"
+msgstr "Sabit"
+
+msgid "Menu of the selected row"
+msgstr "Seçili satırın menüsü"

@@ -15,6 +15,7 @@ GNOME için süreç yöneticisi ve sistem monitörü. Rust, GTK 4 ve libadwaita 
 - **Portu arar.** Aramaya `:8080` yazın, o portu dinleyen süreci bulun.
 - **Tıklarken kaymaz.** İmleç listenin üzerinde hareket ederken satırların sırası sabit kalır.
 - **Durur, bekler.** `P` ekrandaki her şeyi dondurur, yeniden `P` canlıya döner. Kayıt arkada sürer, grafiklerde boşluk kalmaz.
+- **Kısayolları size uyar.** Menüdeki "Klavye Kısayolları"nda bir satıra tıklayıp yeni tuşa basın; tek tek veya topluca varsayılana döndürebilirsiniz.
 - **Dizüstünü yormaz.** Uyuyan NVIDIA GPU'yu uyandırmaz; pencere gizliyken seyrek örnekler.
 - **Yanlış süreci öldürmez.** Sinyaller pidfd ile ve başlangıç zamanı doğrulanarak gönderilir.
 

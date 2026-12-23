@@ -15,6 +15,7 @@ A process manager and system monitor for GNOME, written in Rust with GTK 4 and l
 - **It finds ports.** Type `:8080` in the search to find the process listening on that port.
 - **Rows don't move as you click.** The order stays fixed while the pointer is moving over the list.
 - **It can hold still.** `P` freezes everything on screen; `P` again returns to live. Recording continues behind the scenes, so the charts have no gaps.
+- **Its shortcuts are yours.** Click a row under "Keyboard Shortcuts" in the menu and press the new key. Reset them one by one or all at once.
 - **It is easy on laptops.** It does not wake a sleeping NVIDIA GPU, and it samples less often while the window is hidden.
 - **It doesn't kill the wrong process.** Signals are sent through a pidfd after checking the process start time.
 
