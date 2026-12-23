@@ -31,9 +31,6 @@ msgstr "Uygulamalar ve Süreçler"
 msgid "{} processes"
 msgstr "{} süreç"
 
-msgid "See what your computer is doing, and what it was doing a moment ago"
-msgstr "Bilgisayarınızın şu an ne yaptığını ve az önce ne yapmış olduğunu görün"
-
 msgid "Search"
 msgstr "Ara"
 

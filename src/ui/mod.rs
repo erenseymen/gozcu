@@ -611,7 +611,9 @@ fn about(win: &adw::ApplicationWindow) {
         .application_icon(APP_ID)
         .version(env!("CARGO_PKG_VERSION"))
         .license_type(gtk::License::Gpl30)
-        .comments(t("See what your computer is doing, and what it was doing a moment ago"))
+        // No comments: with them, the website moves from its own row into a Details page.
+        .website("https://github.com/erenseymen/gozcu")
+        .issue_url("https://github.com/erenseymen/gozcu/issues")
         .build()
         .present(Some(win));
 }
