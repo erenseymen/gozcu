@@ -1,4 +1,5 @@
-//! The graph above all windows. It can be dragged anywhere, or let clicks through to what is underneath.
+//! The graph above all windows. It can be dragged anywhere and closed with a double click, or let clicks
+//! through to what is underneath.
 use crate::collect::{self, Cmd, Collector, Snapshot, TOP};
 use crate::i18n::t;
 use crate::model::History;
@@ -209,8 +210,11 @@ fn text_line() -> (gtk::Box, gtk::Label, gtk::Label) {
 }
 
 impl Overlay {
-    /// `moved` is told where the user dropped it.
-    pub fn new(app: &adw::Application, place: Place, click_through: bool, moved: impl Fn(&Place) + 'static) -> Self {
+    /// `moved` is told where the user dropped it, `close` that it should go away.
+    pub fn new(
+        app: &adw::Application, place: Place, click_through: bool, moved: impl Fn(&Place) + 'static,
+        close: impl Fn() + 'static,
+    ) -> Self {
         let css = gtk::CssProvider::new();
         css.load_from_string(CSS);
         gtk::style_context_add_provider_for_display(
@@ -255,6 +259,7 @@ impl Overlay {
             }
         });
         inner.make_draggable(&panel, moved);
+        inner.on_double_click(&panel, close);
 
         let weak = Rc::downgrade(&inner);
         glib::timeout_add_local(FRAME, move || match weak.upgrade() {
@@ -405,6 +410,24 @@ impl Inner {
             }
             if let (Some(i), Some(_)) = (weak.upgrade(), start.take()) {
                 moved(&i.place.borrow());
+            }
+        });
+        panel.add_controller(g);
+    }
+
+    fn on_double_click(self: &Rc<Self>, panel: &gtk::Box, f: impl Fn() + 'static) {
+        let g = gtk::GestureClick::new();
+        // Where the second press found the graph: carrying it away right after a click is not a double click.
+        let start = Rc::new(Cell::new(None));
+        let (weak, st) = (Rc::downgrade(self), start.clone());
+        g.connect_pressed(move |_, n, _, _| st.set(weak.upgrade().filter(|_| n == 2).and_then(|i| i.at.get())));
+        let weak = Rc::downgrade(self);
+        // On release, or the window underneath would get the rest of the click.
+        g.connect_released(move |_, _, _, _| {
+            if let (Some(i), Some(at)) = (weak.upgrade(), start.take()) {
+                if i.at.get() == Some(at) {
+                    f();
+                }
             }
         });
         panel.add_controller(g);

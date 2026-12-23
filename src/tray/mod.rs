@@ -59,14 +59,29 @@ impl Tray {
         ]
     }
 
-    fn show_graph(&self, on: bool) {
-        // Dropping the overlay also ends its sampling.
+    fn show_graph(self: &Rc<Self>, on: bool) {
         let s = self.settings.clone();
+        let weak = Rc::downgrade(self);
+        let close = move || {
+            // Not from inside a handler of the window that this destroys.
+            let weak = weak.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(t) = weak.upgrade() {
+                    t.switch_graph(false);
+                }
+            });
+        };
+        // Dropping the overlay also ends its sampling.
         *self.overlay.borrow_mut() =
-            on.then(|| Overlay::new(&self.app, self.place(), self.click_through(), move |p| save(&s, p)));
+            on.then(|| Overlay::new(&self.app, self.place(), self.click_through(), move |p| save(&s, p), close));
     }
 
-    fn clicked(&self, id: i32, token: Option<String>) {
+    fn switch_graph(self: &Rc<Self>, on: bool) {
+        self.settings.set("graph", if on { "1" } else { "0" });
+        self.show_graph(on);
+    }
+
+    fn clicked(self: &Rc<Self>, id: i32, token: Option<String>) {
         match id {
             OPEN => {
                 glib::spawn_future_local(async move {
@@ -77,8 +92,7 @@ impl Tray {
             }
             GRAPH => {
                 let on = self.overlay.borrow().is_none();
-                self.settings.set("graph", if on { "1" } else { "0" });
-                self.show_graph(on);
+                self.switch_graph(on);
             }
             THROUGH => {
                 let on = !self.click_through();

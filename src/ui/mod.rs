@@ -1,6 +1,7 @@
 pub mod chart;
 mod details;
 mod devices;
+mod filter;
 mod guard;
 mod keys;
 mod list;
@@ -145,6 +146,8 @@ struct Window {
     pages: RefCell<HashMap<String, Rc<dyn Page>>>,
     rows: RefCell<Vec<(String, SideRow)>>,
     title: adw::NavigationPage,
+    /// The page that was open last time, until the first sample tells whether its hardware is there.
+    last_page: RefCell<Option<String>>,
     split: adw::NavigationSplitView,
 }
 
@@ -209,7 +212,7 @@ impl Window {
         if have.iter().eq(want.iter().map(|d| &d.id)) {
             return;
         }
-        let current = self.stack.visible_child_name().map(|s| s.to_string());
+        let current = self.last_page.take().or_else(|| self.stack.visible_child_name().map(|s| s.to_string()));
         for id in have {
             let i = self.rows.borrow().iter().position(|r| r.0 == id);
             if let Some(i) = i {
@@ -330,6 +333,7 @@ pub fn build(app: &adw::Application) {
         .default_height(settings.int("height", 760))
         .width_request(360)
         .height_request(300)
+        .maximized(settings.int("maximized", 0) != 0)
         .build();
     let (cmd, cmd_rx) = mpsc::channel();
     let (tx, rx) = async_channel::bounded(2);
@@ -426,6 +430,7 @@ pub fn build(app: &adw::Application) {
         pages: Default::default(),
         rows: Default::default(),
         title: content,
+        last_page: Default::default(),
         split,
     });
     w.add("overview", &t("Overview"), "view-grid-symbolic", None, Box::new(|_| String::new()), overview::new(&ctx));
@@ -457,6 +462,11 @@ pub fn build(app: &adw::Application) {
         let (Some(w), Some(row)) = (weak.upgrade(), row) else { return };
         let id = w.rows.borrow().iter().find(|r| r.1.row == *row).map(|r| r.0.clone());
         if let Some(id) = id {
+            // The row of the page being shown is selected again when it gets the focus.
+            if w.stack.visible_child_name().is_none_or(|n| n != id) {
+                w.last_page.take();
+                w.ctx.settings.set("page", &id);
+            }
             w.stack.set_visible_child_name(&id);
             if let Some(c) = w.stack.visible_child() {
                 w.title.set_title(&w.stack.page(&c).title().unwrap_or_default());
@@ -470,7 +480,11 @@ pub fn build(app: &adw::Application) {
             w.split.set_show_content(true);
         }
     });
-    w.show_quiet("overview");
+    let page = ctx.settings.get("page").unwrap_or_default();
+    let general = if page == "list" { "list" } else { "overview" };
+    // Pages of hardware appear with the first sample.
+    *w.last_page.borrow_mut() = Some(page);
+    w.show_quiet(general);
     w.learn_apps();
 
     // Newly installed applications get their names and icons without a restart.
@@ -571,13 +585,7 @@ pub fn build(app: &adw::Application) {
     #[cfg(debug_assertions)]
     debug_actions(&w, &win);
 
-    let c = ctx.clone();
-    win.connect_close_request(move |w| {
-        let (ww, h) = w.default_size();
-        c.settings.set("width", &ww.to_string());
-        c.settings.set("height", &h.to_string());
-        glib::Propagation::Proceed
-    });
+    remember_size(&ctx, &win);
 
     glib::spawn_future_local(async move {
         let mut past = gio::spawn_blocking(daemon::fetch).await.ok().flatten().and_then(History::from_bytes);
@@ -594,6 +602,49 @@ pub fn build(app: &adw::Application) {
         }
     });
     win.present();
+}
+
+/// Not only when the window is closed: logging out gives no chance to save anything.
+fn remember_size(ctx: &Rc<Ctx>, win: &adw::ApplicationWindow) {
+    let save = {
+        let c = ctx.clone();
+        move |w: &adw::ApplicationWindow| {
+            let tiled = w.surface().and_downcast::<gdk::Toplevel>().is_some_and(|t| {
+                t.state().intersects(gdk::ToplevelState::TILED | gdk::ToplevelState::LEFT_TILED | gdk::ToplevelState::RIGHT_TILED)
+            });
+            // GTK keeps the size to go back to, which is not what a window at the side of the screen looks like.
+            let size = if tiled && !w.is_maximized() { (w.width(), w.height()) } else { w.default_size() };
+            for (k, v) in [("width", size.0), ("height", size.1), ("maximized", w.is_maximized() as i32)] {
+                if v >= 0 && c.settings.get(k) != Some(v.to_string()) {
+                    c.settings.set(k, &v.to_string());
+                }
+            }
+        }
+    };
+    let s = save.clone();
+    win.connect_close_request(move |w| {
+        s(w);
+        glib::Propagation::Proceed
+    });
+    let waiting = Rc::new(Cell::new(false));
+    let later = move |w: &adw::ApplicationWindow| {
+        // Once per second at most while the edge is being dragged.
+        if waiting.replace(true) {
+            return;
+        }
+        let (weak, save, waiting) = (w.downgrade(), save.clone(), waiting.clone());
+        glib::timeout_add_local_once(Duration::from_secs(1), move || {
+            waiting.set(false);
+            if let Some(w) = weak.upgrade().filter(|w| w.is_mapped()) {
+                save(&w);
+            }
+        });
+    };
+    let l = later.clone();
+    win.connect_default_width_notify(move |w| l(w));
+    let l = later.clone();
+    win.connect_default_height_notify(move |w| l(w));
+    win.connect_maximized_notify(later);
 }
 
 /// A menu entry that turns one of our systemd services on and off.

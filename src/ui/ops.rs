@@ -1,4 +1,4 @@
-//! Window actions that operate on the selected row.
+//! Window actions that operate on the selected rows.
 use super::list::Row;
 use super::{Ctx, simple};
 use crate::actions::{self, Outcome, Target};
@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::Duration;
 
+/// What a selected row stands for.
 struct Selection {
     name: String,
     procs: Vec<Proc>,
@@ -65,8 +66,19 @@ fn resolve(ctx: &Ctx, key: &Key) -> Option<Selection> {
     }
 }
 
-fn current(ctx: &Ctx) -> Option<Selection> {
-    resolve(ctx, &ctx.list.get()?.selected()?.key)
+fn current(ctx: &Ctx) -> Vec<Selection> {
+    let rows = ctx.list.get().map(|l| l.selected()).unwrap_or_default();
+    rows.iter().filter_map(|r| resolve(ctx, &r.key)).collect()
+}
+
+/// A program and one of its processes can both be selected.
+fn unique(ts: impl IntoIterator<Item = Target>) -> Vec<Target> {
+    let mut seen = HashSet::new();
+    ts.into_iter().filter(|t| seen.insert(*t)).collect()
+}
+
+fn targets(all: &[Selection]) -> Vec<Target> {
+    unique(all.iter().flat_map(|s| s.targets()))
 }
 
 /// Asking the top process lets an application shut down its own helpers and save its state.
@@ -86,7 +98,7 @@ fn polite_targets(procs: &[Proc]) -> Vec<Target> {
     if out.is_empty() { procs.iter().map(|p| (p.pid, p.start)).collect() } else { out }
 }
 
-pub fn menu(ctx: &Rc<Ctx>, r: &Row) -> gio::Menu {
+pub fn menu(ctx: &Rc<Ctx>, rows: &[Row]) -> gio::Menu {
     let m = gio::Menu::new();
     let section = |items: &[(String, &str)]| {
         let s = gio::Menu::new();
@@ -95,13 +107,24 @@ pub fn menu(ctx: &Rc<Ctx>, r: &Row) -> gio::Menu {
         }
         m.append_section(None, &s);
     };
-    let service = resolve(ctx, &r.key).is_some_and(|s| s.service().is_some());
-    section(&[(t("Details"), "win.details")]);
-    let pause = if r.paused { (t("Resume"), "win.resume") } else { (t("Pause"), "win.pause") };
-    if service {
-        section(&[(t("Stop Service"), "win.end"), (t("Restart Service"), "win.restart")]);
-    } else {
-        section(&[pause, (t("End"), "win.end"), (t("Force Quit"), "win.kill")]);
+    let services = rows.iter().all(|r| resolve(ctx, &r.key).is_some_and(|s| s.service().is_some()));
+    if rows.len() == 1 {
+        section(&[(t("Details"), "win.details")]);
+    }
+    match (services, rows.len()) {
+        (true, 1) => section(&[(t("Stop Service"), "win.end"), (t("Restart Service"), "win.restart")]),
+        (true, _) => section(&[(t("Stop Services"), "win.end"), (t("Restart Services"), "win.restart")]),
+        _ => {
+            let mut items = Vec::new();
+            if rows.iter().any(|r| !r.paused) {
+                items.push((t("Pause"), "win.pause"));
+            }
+            if rows.iter().any(|r| r.paused) {
+                items.push((t("Resume"), "win.resume"));
+            }
+            items.extend([(t("End"), "win.end"), (t("Force Quit"), "win.kill")]);
+            section(&items);
+        }
     }
     let prio = gio::Menu::new();
     for (l, n) in priorities() {
@@ -109,8 +132,9 @@ pub fn menu(ctx: &Rc<Ctx>, r: &Row) -> gio::Menu {
     }
     let s = gio::Menu::new();
     s.append_submenu(Some(&t("Priority")), &prio);
-    if r.pid.is_some() {
-        s.append(Some(&t("Copy Command")), Some("win.copy"));
+    if rows.iter().all(|r| r.pid.is_some()) {
+        let label = if rows.len() == 1 { t("Copy Command") } else { t("Copy Commands") };
+        s.append(Some(&label), Some("win.copy"));
     }
     m.append_section(None, &s);
     m
@@ -126,28 +150,27 @@ pub fn priorities() -> [(String, i32); 5] {
     ]
 }
 
-/// Enables exactly the actions that make sense for the selection.
-pub fn sync(ctx: &Ctx, r: Option<&Row>) {
+/// Enables exactly the actions that make sense for everything selected.
+pub fn sync(ctx: &Ctx, rows: &[Row]) {
     let Some(w) = ctx.window.upgrade() else { return };
-    let s = r.and_then(|r| resolve(ctx, &r.key));
+    let all: Vec<Selection> = rows.iter().filter_map(|r| resolve(ctx, &r.key)).collect();
     let set = |n: &str, on: bool| {
         if let Some(a) = w.lookup_action(n).and_downcast::<gio::SimpleAction>() {
             a.set_enabled(on);
         }
     };
-    let stop = s.as_ref().is_some_and(|s| s.can_stop());
-    let service = s.as_ref().is_some_and(|s| s.service().is_some());
-    let paused = r.is_some_and(|r| r.paused);
+    let stop = !all.is_empty() && all.iter().all(|s| s.can_stop());
+    let services = all.iter().filter(|s| s.service().is_some()).count();
     // Freezing the shell or ourselves would leave nobody to press "Resume".
-    let pausable = stop && !service && s.as_ref().is_some_and(|s| !s.critical() && s.procs.iter().all(|p| !host::is_me(p)));
-    set("details", s.is_some());
+    let pausable = stop && services == 0 && !all.iter().any(|s| s.critical());
+    set("details", all.len() == 1);
     set("end", stop);
-    set("kill", stop && !service);
-    set("restart", stop && service);
-    set("pause", pausable && !paused);
-    set("resume", stop && paused);
+    set("kill", stop && services == 0);
+    set("restart", stop && services == all.len());
+    set("pause", pausable && rows.iter().any(|r| !r.paused));
+    set("resume", stop && rows.iter().any(|r| r.paused));
     set("priority", stop);
-    set("copy", r.is_some_and(|r| r.pid.is_some()));
+    set("copy", !rows.is_empty() && rows.iter().all(|r| r.pid.is_some()));
 }
 
 fn report(ctx: &Ctx, r: Result<(), String>) {
@@ -178,89 +201,166 @@ async fn confirm(ctx: &Ctx, title: &str, body: &str, yes: &str) -> bool {
     d.choose_future(Some(&w)).await == "yes"
 }
 
-async fn end(ctx: Rc<Ctx>, s: Selection, force: bool) {
-    let service = s.service();
-    let danger = s.critical().then(|| t("Your desktop session depends on this. Stopping it can log you out and lose unsaved work."));
-    let body = danger.unwrap_or_else(|| {
-        if service.is_some() {
-            t("Other programs may depend on this service.")
-        } else if force {
-            t("It gets no chance to save. Unsaved work will be lost.")
-        } else {
-            t("It is asked to close. Unsaved work may be lost.")
+/// "firefox × 3, code": what a question about several rows is about.
+fn names(all: &[Selection]) -> String {
+    const MAX: usize = 10;
+    let mut n: Vec<(&str, usize)> = Vec::new();
+    for s in all {
+        match n.iter_mut().find(|x| x.0 == s.name) {
+            Some(x) => x.1 += 1,
+            None => n.push((&s.name, 1)),
         }
-    });
-    let (title, yes) = match (&service, force) {
-        (Some(_), _) => (tf("Stop {}?", &[&s.name]), t("Stop Service")),
-        (None, true) => (tf("Force {} to quit?", &[&s.name]), t("Force Quit")),
-        (None, false) => (tf("End {}?", &[&s.name]), t("End")),
-    };
-    if !confirm(&ctx, &title, &body, &yes).await {
-        return;
     }
-    if let Some((unit, user)) = service {
-        let r = blocking(move || actions::systemctl(user, &["stop", "--", &unit])).await;
-        return report(&ctx, r);
+    let mut v: Vec<String> =
+        n.iter().take(MAX).map(|(s, c)| if *c > 1 { format!("{s} × {c}") } else { s.to_string() }).collect();
+    if n.len() > MAX {
+        v.push(tf("and {} more", &[&(n.len() - MAX).to_string()]));
     }
-    if force {
-        return send(&ctx, &s.targets(), libc::SIGKILL).await;
-    }
-    // A frozen process would only see the request after being resumed.
-    thaw(&s).await;
-    let polite = polite_targets(&s.procs);
-    send(&ctx, &polite, libc::SIGTERM).await;
-    glib::timeout_future(Duration::from_secs(5)).await;
-    let left: Vec<Target> = polite.into_iter().filter(|t| actions::alive(*t)).collect();
-    if left.is_empty() {
-        return;
-    }
-    let left: Vec<Target> = s.targets().into_iter().filter(|t| actions::alive(*t)).collect();
-    let toast = adw::Toast::builder()
-        .title(tf("{} is still running", &[&s.name]))
-        .use_markup(false)
-        .button_label(t("Force Quit"))
-        .timeout(10)
-        .build();
-    let c = ctx.clone();
-    toast.connect_button_clicked(move |_| {
-        let (c, left) = (c.clone(), left.clone());
-        glib::spawn_future_local(async move { send(&c, &left, libc::SIGKILL).await });
-    });
-    ctx.toasts.add_toast(toast);
+    v.join(", ")
 }
 
-async fn thaw(s: &Selection) {
-    let units = s.app_units();
+/// Asks about one row by its name, about several by their number.
+async fn confirm_all(ctx: &Ctx, all: &[Selection], title: fn(&str) -> String, consequence: &str, yes: &str) -> bool {
+    match all {
+        [s] => confirm(ctx, &title(&s.name), consequence, yes).await,
+        _ => {
+            let n = tf("{} selected items", &[&all.len().to_string()]);
+            confirm(ctx, &title(&n), &format!("{}\n\n{consequence}", names(all)), yes).await
+        }
+    }
+}
+
+fn danger(all: &[Selection]) -> Option<String> {
+    let one = all.len() == 1;
+    all.iter().any(|s| s.critical()).then(|| {
+        if one {
+            t("Your desktop session depends on this. Stopping it can log you out and lose unsaved work.")
+        } else {
+            t("Your desktop session depends on some of these. Stopping them can log you out and lose unsaved work.")
+        }
+    })
+}
+
+fn service_warning(one: bool) -> String {
+    if one { t("Other programs may depend on this service.") } else { t("Other programs may depend on these services.") }
+}
+
+/// One call for the system's services and one for the user's, so that a password is asked for only once.
+async fn systemctl_all(verb: &'static str, services: Vec<(String, bool)>) -> Result<(), String> {
+    blocking(move || {
+        let mut r = Ok(());
+        for user in [true, false] {
+            let units = services.iter().filter(|s| s.1 == user).map(|s| s.0.as_str());
+            let args: Vec<&str> = [verb, "--"].into_iter().chain(units).collect();
+            if args.len() > 2 {
+                r = r.and(actions::systemctl(user, &args));
+            }
+        }
+        r
+    })
+    .await
+}
+
+async fn end(ctx: Rc<Ctx>, all: Vec<Selection>, force: bool) {
+    let services: Vec<(String, bool)> = all.iter().filter_map(|s| s.service()).collect();
+    let (one, only_services) = (all.len() == 1, services.len() == all.len());
+    let body = danger(&all).unwrap_or_else(|| match (only_services, force) {
+        (true, _) => service_warning(one),
+        (_, true) if one => t("It gets no chance to save. Unsaved work will be lost."),
+        (_, true) => t("They get no chance to save. Unsaved work will be lost."),
+        (_, false) if one => t("It is asked to close. Unsaved work may be lost."),
+        (_, false) => t("They are asked to close. Unsaved work may be lost."),
+    });
+    let (title, yes): (fn(&str) -> String, String) = match (only_services, force) {
+        (true, _) => (|n| tf("Stop {}?", &[n]), if one { t("Stop Service") } else { t("Stop Services") }),
+        (_, true) => (|n| tf("Force {} to quit?", &[n]), t("Force Quit")),
+        (_, false) => (|n| tf("End {}?", &[n]), t("End")),
+    };
+    if !confirm_all(&ctx, &all, title, &body, &yes).await {
+        return;
+    }
+    if !services.is_empty() {
+        let r = systemctl_all("stop", services).await;
+        report(&ctx, r);
+    }
+    let all: Vec<Selection> = all.into_iter().filter(|s| s.service().is_none()).collect();
+    if all.is_empty() {
+        return;
+    }
+    if force {
+        return send(&ctx, &targets(&all), libc::SIGKILL).await;
+    }
+    // A frozen process would only see the request after being resumed.
+    thaw(&all).await;
+    let polite: Vec<Vec<Target>> = all.iter().map(|s| polite_targets(&s.procs)).collect();
+    send(&ctx, &unique(polite.iter().flatten().copied()), libc::SIGTERM).await;
+    glib::timeout_future(Duration::from_secs(5)).await;
+    for (s, polite) in all.iter().zip(polite) {
+        if !polite.into_iter().any(actions::alive) {
+            continue;
+        }
+        let left: Vec<Target> = s.targets().into_iter().filter(|t| actions::alive(*t)).collect();
+        let toast = adw::Toast::builder()
+            .title(tf("{} is still running", &[&s.name]))
+            .use_markup(false)
+            .button_label(t("Force Quit"))
+            .timeout(10)
+            .build();
+        let c = ctx.clone();
+        toast.connect_button_clicked(move |_| {
+            let (c, left) = (c.clone(), left.clone());
+            glib::spawn_future_local(async move { send(&c, &left, libc::SIGKILL).await });
+        });
+        ctx.toasts.add_toast(toast);
+    }
+}
+
+async fn thaw(all: &[Selection]) {
+    let units: Vec<String> = all.iter().flat_map(|s| s.app_units()).collect();
     let _ = blocking(move || {
         units.iter().try_for_each(|u| actions::systemctl(true, &["thaw", "--", u]))
     })
     .await;
-    for t in s.targets() {
+    for t in targets(all) {
         actions::signal(t, libc::SIGCONT);
     }
 }
 
-async fn pause(ctx: Rc<Ctx>, s: Selection, on: bool) {
+async fn pause(ctx: Rc<Ctx>, all: Vec<Selection>, on: bool) {
     if !on {
-        thaw(&s).await;
+        thaw(&all).await;
         ctx.refresh_soon();
         return;
     }
-    let units = s.app_units();
-    if units.is_empty() {
-        return send(&ctx, &s.targets(), libc::SIGSTOP).await;
-    }
     // The cgroup freezer stops all processes at once and none of them can tell.
-    let r = blocking(move || units.iter().try_for_each(|u| actions::systemctl(true, &["freeze", "--", u]))).await;
-    report(&ctx, r);
+    let (apps, others): (Vec<Selection>, Vec<Selection>) = all.into_iter().partition(|s| !s.app_units().is_empty());
+    if !others.is_empty() {
+        send(&ctx, &targets(&others), libc::SIGSTOP).await;
+    }
+    if !apps.is_empty() {
+        let units: Vec<String> = apps.iter().flat_map(|s| s.app_units()).collect();
+        let r = blocking(move || units.iter().try_for_each(|u| actions::systemctl(true, &["freeze", "--", u]))).await;
+        report(&ctx, r);
+    }
+}
+
+async fn restart(ctx: Rc<Ctx>, all: Vec<Selection>) {
+    let one = all.len() == 1;
+    let body = danger(&all).unwrap_or_else(|| service_warning(one));
+    let yes = if one { t("Restart Service") } else { t("Restart Services") };
+    if confirm_all(&ctx, &all, |n| tf("Restart {}?", &[n]), &body, &yes).await {
+        let r = systemctl_all("restart", all.iter().filter_map(|s| s.service()).collect()).await;
+        report(&ctx, r);
+    }
 }
 
 pub fn install(ctx: &Rc<Ctx>, win: &adw::ApplicationWindow) {
-    let on = |name: &str, f: Box<dyn Fn(Rc<Ctx>, Selection)>| {
+    let on = |name: &str, f: Box<dyn Fn(Rc<Ctx>, Vec<Selection>)>| {
         let c = ctx.clone();
         simple(win, name, move |_| {
-            if let Some(s) = current(&c) {
-                f(c.clone(), s);
+            let all = current(&c);
+            if !all.is_empty() {
+                f(c.clone(), all);
             }
         });
     };
@@ -268,42 +368,33 @@ pub fn install(ctx: &Rc<Ctx>, win: &adw::ApplicationWindow) {
     on("kill", Box::new(|c, s| drop(glib::spawn_future_local(end(c, s, true)))));
     on("pause", Box::new(|c, s| drop(glib::spawn_future_local(pause(c, s, true)))));
     on("resume", Box::new(|c, s| drop(glib::spawn_future_local(pause(c, s, false)))));
-    on("restart", Box::new(|c, s| {
-        glib::spawn_future_local(async move {
-            let Some((unit, user)) = s.service() else { return };
-            let body = if s.critical() {
-                t("Your desktop session depends on this. Stopping it can log you out and lose unsaved work.")
-            } else {
-                t("Other programs may depend on this service.")
-            };
-            if confirm(&c, &tf("Restart {}?", &[&s.name]), &body, &t("Restart Service")).await {
-                let r = blocking(move || actions::systemctl(user, &["restart", "--", &unit])).await;
-                report(&c, r);
-            }
+    on("restart", Box::new(|c, s| drop(glib::spawn_future_local(restart(c, s)))));
+    on("copy", Box::new(|c, all| {
+        let Some(w) = c.window.upgrade() else { return };
+        let cmds: Vec<&str> =
+            all.iter().flat_map(|s| &s.procs).map(|p| if p.cmd.is_empty() { &*p.name } else { &*p.cmd }).collect();
+        w.clipboard().set_text(&cmds.join("\n"));
+        c.toast(&match cmds.len() {
+            1 => t("Command copied"),
+            n => tf("{} commands copied", &[&n.to_string()]),
         });
-    }));
-    on("copy", Box::new(|c, s| {
-        if let (Some(w), Some(p)) = (c.window.upgrade(), s.procs.first()) {
-            w.clipboard().set_text(if p.cmd.is_empty() { &p.name } else { &p.cmd });
-            c.toast(&t("Command copied"));
-        }
     }));
     let c = ctx.clone();
     simple(win, "details", move |_| {
-        if let Some(r) = c.list.get().and_then(|l| l.selected()) {
+        if let Some([r]) = c.list.get().map(|l| l.selected()).as_deref() {
             super::details::open(&c, &r.key);
         }
     });
     let a = gio::SimpleAction::new("priority", Some(glib::VariantTy::STRING));
     let c = ctx.clone();
     a.connect_activate(move |_, v| {
-        let n = v.and_then(|v| v.get::<String>()).and_then(|v| v.parse().ok());
-        if let (Some(s), Some(n)) = (current(&c), n) {
-            set_priority(&c, s.targets(), n);
+        let ts = targets(&current(&c));
+        if let (Some(n), false) = (v.and_then(|v| v.get::<String>()).and_then(|v| v.parse().ok()), ts.is_empty()) {
+            set_priority(&c, ts, n);
         }
     });
     win.add_action(&a);
-    sync(ctx, None);
+    sync(ctx, &[]);
 }
 
 pub fn set_priority(ctx: &Rc<Ctx>, ts: Vec<Target>, nice: i32) {

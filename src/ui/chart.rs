@@ -78,12 +78,12 @@ impl Scale {
             Scale::AutoPercent => [5.0, 10.0, 25.0, 50.0].into_iter().find(|s| max <= *s).unwrap_or(100.0),
             Scale::Watts => [5.0, 10.0, 20.0, 50.0, 100.0].into_iter().find(|s| max <= *s).unwrap_or(max * 1.1),
             Scale::Bytes | Scale::Rate => {
-                let mut unit = 1024f32;
-                while unit * 1024.0 <= max {
-                    unit *= 1024.0;
+                let mut unit = 1000f32;
+                while unit * 1000.0 <= max {
+                    unit *= 1000.0;
                 }
-                let steps = [1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1024.0];
-                steps.into_iter().map(|s| s * unit).find(|s| max <= *s).unwrap_or(max * 1.1).max(10240.0)
+                let steps = [1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0];
+                steps.into_iter().map(|s| s * unit).find(|s| max <= *s).unwrap_or(max * 1.1).max(10_000.0)
             }
         }
     }

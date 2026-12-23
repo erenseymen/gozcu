@@ -8,12 +8,13 @@ A process manager and system monitor for GNOME, written in Rust with GTK 4 and l
 
 - **It goes back in time.** Click a chart in the Overview to see which apps were using the most CPU and memory at that moment, and the integrated and dedicated GPU separately. This is where you find out why the fan spun up a minute ago. Charts cover the last 10 minutes.
 - **It can record while closed (optional).** Turn on "Keep Recording in the Background" in the menu: the last 10 minutes are kept in memory even when the window is closed, ready when you open Gözcü. Nothing is written to disk.
-- **It can stay in sight (optional).** Turn on "Tray Icon and Graph on the Screen" in the menu: CPU, every GPU, memory, disk and network appear in a transparent graph on top of all windows, along with the names of the three programs using the most CPU. Drag it wherever you like, or use the tray menu to let clicks pass through to the window below.
+- **It can stay in sight (optional).** Turn on "Tray Icon and Graph on the Screen" in the menu: CPU, every GPU, memory, disk and network appear in a transparent graph on top of all windows, along with the names of the three programs using the most CPU. Drag it wherever you like, double-click to close it (the tray menu brings it back), or use the tray menu to let clicks pass through to the window below.
 - **It tells you what is wrong.** High usage alone is not treated as a problem. Gözcü reads the kernel's pressure data (PSI), warns you when programs are actually waiting, and takes you to the app responsible.
 - **It keeps low memory from freezing the computer (optional).** Turn on "Memory Guard" in the menu: when free memory and swap fall below your limits, it closes the program that frees the most memory (in a browser, just one tab) and tells you. You choose what goes first and what is never touched. It replaces earlyoom.
 - **It reins in an app without closing it.** Set CPU and memory limits on an app (cgroups), or pause it entirely.
 - **It thinks in apps.** Processes are grouped by systemd unit, so a browser's 40 processes are a single row. Services and containers have their own views.
-- **It filters as you type.** On "Apps & Processes", just start typing. Type `:8080` in the search to find the process listening on that port.
+- **It filters as you type.** On "Apps & Processes", just start typing. Type `:8080` in the search to find the process listening on that port. `system-monitor|gozcu` shows what matches either, `python & eren` what matches both; `&` binds tighter.
+- **It acts on many at once.** Select several rows with Ctrl or Shift, then pause them, end them or change their priority together.
 - **Rows don't move as you click.** The order stays fixed while the pointer is moving over the list.
 - **It can hold still.** `Ctrl+P` freezes everything on screen; press it again to return to live. Recording continues behind the scenes, so the charts have no gaps.
 - **Its shortcuts are yours.** Click a row under "Keyboard Shortcuts" in the menu and press the new key. Reset them one by one or all at once.
@@ -40,6 +41,8 @@ Outside Flatpak, requires GTK 4.16+, libadwaita 1.7+, Rust 1.92+ and systemd.
 - Disk, GPU and port information is not available for other users' processes (shown as `?`).
 - Intel GPU usage is only the total of your own programs.
 - The memory column excludes shared pages (RSS − shared).
+- Sizes are in powers of 1000 (1 GB = 1,000,000,000 bytes), like in the rest of GNOME.
+- In the tree, each row includes all the processes below it.
 - CPU percentages are relative to the whole machine: on a processor with 12 threads, a process that fills one of them shows as 8%.
 - Background recording samples every 10 seconds and leaves out the NVIDIA GPU, because monitoring it could keep it from sleeping.
 - Memory Guard can only close your own programs and only runs while you are logged in; it cannot touch processes of root or of containers.

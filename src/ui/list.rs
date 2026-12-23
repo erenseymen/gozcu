@@ -1,3 +1,4 @@
+use super::filter::Filter;
 use super::{Ctx, Page};
 use crate::actions;
 use crate::collect::{self, proc::Proc};
@@ -21,9 +22,8 @@ pub struct Row {
     pub name: Rc<str>,
     pub note: String,
     pub icon: Option<gio::Icon>,
+    /// Of a row that others hang below: including all of them, whether they are shown or not.
     pub usage: Usage,
-    /// Including descendants; what the tree is sorted by.
-    pub total: Usage,
     pub io_known: bool,
     pub pid: Option<u32>,
     pub user: Rc<str>,
@@ -99,15 +99,15 @@ fn compare(c: Col, a: &Row, b: &Row) -> Ordering {
     let name = |r: &Row| r.name.to_lowercase();
     match c {
         Col::Name => name(a).cmp(&name(b)),
-        Col::Cpu => a.total.cpu.total_cmp(&b.total.cpu),
-        Col::Mem => a.total.mem.cmp(&b.total.mem),
-        Col::Disk => (a.total.read + a.total.write).total_cmp(&(b.total.read + b.total.write)),
-        Col::Gpu => a.total.gpu.total_cmp(&b.total.gpu),
-        Col::Swap => a.total.swap.cmp(&b.total.swap),
-        Col::Vram => a.total.vram.cmp(&b.total.vram),
-        Col::Read => a.total.read.total_cmp(&b.total.read),
-        Col::Write => a.total.write.total_cmp(&b.total.write),
-        Col::Threads => a.total.threads.cmp(&b.total.threads),
+        Col::Cpu => a.usage.cpu.total_cmp(&b.usage.cpu),
+        Col::Mem => a.usage.mem.cmp(&b.usage.mem),
+        Col::Disk => (a.usage.read + a.usage.write).total_cmp(&(b.usage.read + b.usage.write)),
+        Col::Gpu => a.usage.gpu.total_cmp(&b.usage.gpu),
+        Col::Swap => a.usage.swap.cmp(&b.usage.swap),
+        Col::Vram => a.usage.vram.cmp(&b.usage.vram),
+        Col::Read => a.usage.read.total_cmp(&b.usage.read),
+        Col::Write => a.usage.write.total_cmp(&b.usage.write),
+        Col::Threads => a.usage.threads.cmp(&b.usage.threads),
         Col::User => a.user.cmp(&b.user),
         Col::Started => a.start.cmp(&b.start),
         Col::Pid => a.pid.cmp(&b.pid),
@@ -158,7 +158,7 @@ pub struct ProcList {
     ctx: Rc<Ctx>,
     root: adw::ToolbarView,
     store: gio::ListStore,
-    sel: gtk::SingleSelection,
+    sel: gtk::MultiSelection,
     view: gtk::ColumnView,
     scroll: gtk::ScrolledWindow,
     search: gtk::SearchEntry,
@@ -171,7 +171,7 @@ pub struct ProcList {
     mode: Cell<Mode>,
     sort: Cell<(Col, bool)>,
     query: RefCell<String>,
-    ports: RefCell<Option<HashSet<u32>>>,
+    filter: RefCell<Filter>,
     expanded: RefCell<HashSet<Key>>,
     collapsed: RefCell<HashSet<Key>>,
     objs: RefCell<HashMap<Key, Obj>>,
@@ -180,13 +180,20 @@ pub struct ProcList {
     menu: gtk::PopoverMenu,
 }
 
-/// Every word of the query must match, each in any field. `group` is the lowercase name of the group being listed.
-fn matches(p: &Proc, group: &str, q: &str, ports: Option<&HashSet<u32>>) -> bool {
-    if let Some(ports) = ports {
-        return ports.contains(&p.pid);
+/// `held` keeps the order it describes and puts newcomers behind it, sorted among themselves.
+fn order(a: &Row, b: &Row, (col, desc): (Col, bool), held: Option<&HashMap<Key, usize>>) -> Ordering {
+    let at = |r: &Row| held.and_then(|h| h.get(&r.key));
+    match (at(a), at(b)) {
+        (Some(a), Some(b)) => return a.cmp(b),
+        (Some(_), None) => return Ordering::Less,
+        (None, Some(_)) => return Ordering::Greater,
+        (None, None) => {}
     }
-    let (name, cmd, user, pid) = (p.name.to_lowercase(), p.cmd.to_lowercase(), p.user.to_lowercase(), p.pid.to_string());
-    q.split_whitespace().all(|w| group.contains(w) || name.contains(w) || cmd.contains(w) || user == w || pid == w)
+    let o = compare(col, a, b);
+    // Ties fall back to a fixed order, or idle rows would shuffle on every update.
+    (if desc { o.reverse() } else { o })
+        .then_with(|| compare(Col::Name, a, b))
+        .then_with(|| a.pid.cmp(&b.pid))
 }
 
 fn is_kthreadd(k: &Key) -> bool {
@@ -204,7 +211,6 @@ fn proc_row(p: &Proc, depth: u32) -> Row {
         note: args.chars().take(160).collect(),
         icon: None,
         usage: Usage::of(p),
-        total: Usage::of(p),
         io_known: p.read.is_some() || p.kernel,
         pid: Some(p.pid),
         user: p.user.as_ref().into(),
@@ -217,7 +223,7 @@ fn proc_row(p: &Proc, depth: u32) -> Row {
 impl ProcList {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Self> {
         let store = gio::ListStore::new::<Obj>();
-        let sel = gtk::SingleSelection::builder().model(&store).autoselect(false).can_unselect(true).build();
+        let sel = gtk::MultiSelection::new(Some(store.clone()));
         let view = gtk::ColumnView::builder()
             .model(&sel)
             .show_column_separators(false)
@@ -228,6 +234,7 @@ impl ProcList {
         let scroll = gtk::ScrolledWindow::builder().child(&view).vexpand(true).build();
         let search = gtk::SearchEntry::builder()
             .placeholder_text(t("Name, command, user, PID or :port"))
+            .tooltip_text(t("a | b finds either of them, a & b only what has both"))
             .hexpand(true)
             .build();
         let search_bar =
@@ -299,6 +306,11 @@ impl ProcList {
         let mode = mode.unwrap_or(Mode::Apps);
         toggles.set_active_name(MODES.iter().find(|m| m.0 == mode).map(|m| m.1));
 
+        let sort = ctx.settings.get("sort").and_then(|s| {
+            let (id, dir) = s.split_once(' ')?;
+            Some((COLS.iter().find(|c| c.1 == id)?.0, dir == "desc"))
+        });
+
         let this = Rc::new(ProcList {
             ctx: ctx.clone(),
             root,
@@ -314,9 +326,9 @@ impl ProcList {
             empty,
             status,
             mode: Cell::new(mode),
-            sort: Cell::new((Col::Cpu, true)),
+            sort: Cell::new(sort.unwrap_or((Col::Cpu, true))),
             query: Default::default(),
-            ports: Default::default(),
+            filter: Default::default(),
             expanded: Default::default(),
             collapsed: Default::default(),
             objs: Default::default(),
@@ -387,7 +399,8 @@ impl ProcList {
             });
             win.add_action(&a);
         }
-        self.sort_by(Col::Cpu, true);
+        let (c, desc) = self.sort.get();
+        self.sort_by(c, desc);
         // GTK has no property for this: line numeric headers up with their right-aligned cells.
         let mut title = self.view.first_child().and_then(|h| h.first_child());
         for (c, _, _) in COLS {
@@ -446,7 +459,10 @@ impl ProcList {
         let (weak, it, ww) = (Rc::downgrade(self), item.downgrade(), w.downgrade());
         g.connect_pressed(move |_, _, x, y| {
             let (Some(l), Some(it), Some(w)) = (weak.upgrade(), it.upgrade(), ww.upgrade()) else { return };
-            l.sel.set_selected(it.position());
+            // The menu is about everything selected, unless it was opened somewhere else.
+            if !l.sel.is_selected(it.position()) {
+                l.sel.select_item(it.position(), true);
+            }
             let p = w.compute_point(&l.root, &gtk::graphene::Point::new(x as f32, y as f32));
             let p = p.unwrap_or(gtk::graphene::Point::new(0.0, 0.0));
             l.popup(p.x() as i32, p.y() as i32);
@@ -515,7 +531,7 @@ impl ProcList {
             }
         });
         let weak = Rc::downgrade(self);
-        self.sel.connect_selected_item_notify(move |_| {
+        self.sel.connect_selection_changed(move |_, _, _| {
             if let Some(l) = weak.upgrade() {
                 l.on_selection();
             }
@@ -542,6 +558,8 @@ impl ProcList {
                 return;
             }
             l.sort.set((c, desc));
+            let id = id.as_deref().unwrap_or_default();
+            l.ctx.settings.set("sort", &format!("{id} {}", if desc { "desc" } else { "asc" }));
             l.pointer.set(None);
             l.rebuild();
         });
@@ -558,10 +576,16 @@ impl ProcList {
         let weak = Rc::downgrade(self);
         k.connect_key_pressed(move |k, key, _, state| {
             let Some(l) = weak.upgrade() else { return glib::Propagation::Proceed };
-            let Some(r) = l.selected() else { return glib::Propagation::Proceed };
+            let rows = l.selected();
+            if rows.is_empty() {
+                return glib::Propagation::Proceed;
+            }
             match key {
-                gdk::Key::Left if r.expandable => l.toggle(&r.key, Some(false)),
-                gdk::Key::Right if r.expandable => l.toggle(&r.key, Some(true)),
+                gdk::Key::Left | gdk::Key::Right if rows.iter().any(|r| r.expandable) => {
+                    for r in rows.iter().filter(|r| r.expandable) {
+                        l.toggle(&r.key, Some(key == gdk::Key::Right));
+                    }
+                }
                 gdk::Key::Menu => l.popup(60, 120),
                 gdk::Key::F10 if state.contains(gdk::ModifierType::SHIFT_MASK) => l.popup(60, 120),
                 _ => return super::keys::on_row(&l.ctx, k, key, state),
@@ -594,15 +618,18 @@ impl ProcList {
     }
 
     fn popup(&self, x: i32, y: i32) {
-        let Some(r) = self.selected() else { return };
-        self.menu.set_menu_model(Some(&super::ops::menu(&self.ctx, &r)));
+        let rows = self.selected();
+        if rows.is_empty() {
+            return;
+        }
+        self.menu.set_menu_model(Some(&super::ops::menu(&self.ctx, &rows)));
         self.menu.set_pointing_to(Some(&gdk::Rectangle::new(x, y, 1, 1)));
         // GTK adds the lines between sections when idle. Opened before that, the menu is too short and scrolls.
         let m = self.menu.clone();
         glib::idle_add_local_once(move || m.popup());
     }
 
-    /// Opens the menu of the selected row, saves a picture of it and says whether all of it is visible.
+    /// Opens the menu of the selected rows, saves a picture of it and says whether all of it is visible.
     #[cfg(debug_assertions)]
     pub fn shoot_menu(&self, path: String) {
         self.popup(300, 200);
@@ -616,39 +643,43 @@ impl ProcList {
         });
     }
 
-    pub fn selected(&self) -> Option<Row> {
-        row_of(&self.sel.selected_item())
+    pub fn selected(&self) -> Vec<Row> {
+        let at = self.sel.selection();
+        (0..at.size() as u32).filter_map(|n| row_of(&self.store.item(at.nth(n)))).collect()
     }
 
     fn on_selection(&self) {
-        let r = self.selected();
-        self.bar.set_reveal_child(r.is_some());
-        if let Some(r) = &r {
-            self.bar_name.set_label(&r.name);
+        let rows = self.selected();
+        self.bar.set_reveal_child(!rows.is_empty());
+        match &rows[..] {
+            [] => {}
+            [r] => self.bar_name.set_label(&r.name),
+            _ => self.bar_name.set_label(&tf("{} selected", &[&rows.len().to_string()])),
         }
-        super::ops::sync(&self.ctx, r.as_ref());
+        super::ops::sync(&self.ctx, &rows);
     }
 
     fn on_query(self: &Rc<Self>, q: String) {
         *self.query.borrow_mut() = q.clone();
-        *self.ports.borrow_mut() = None;
         self.pointer.set(None);
-        let port = q.strip_prefix(':').map(|p| p.parse::<u16>());
-        self.status.set_description(port.is_some().then(|| t("Ports of other users' processes are not visible")).as_deref());
-        match port {
-            Some(Ok(port)) => {
-                let l = self.clone();
-                glib::spawn_future_local(async move {
-                    let pids = gio::spawn_blocking(move || actions::listeners(port)).await.unwrap_or_default();
-                    if *l.query.borrow() == q {
-                        *l.ports.borrow_mut() = Some(pids.into_iter().collect());
-                        l.rebuild();
-                    }
-                });
-            }
-            Some(Err(_)) => {}
-            None => self.rebuild(),
+        let mut filter = Filter::parse(&q);
+        self.status.set_description(filter.has_ports().then(|| t("Ports of other users' processes are not visible")).as_deref());
+        if !filter.has_ports() {
+            *self.filter.borrow_mut() = filter;
+            return self.rebuild();
         }
+        let l = self.clone();
+        glib::spawn_future_local(async move {
+            let found = gio::spawn_blocking(move || {
+                filter.look_up(actions::listeners);
+                filter
+            });
+            // Something else may have been typed in the meantime.
+            if let (Ok(f), true) = (found.await, *l.query.borrow() == q) {
+                *l.filter.borrow_mut() = f;
+                l.rebuild();
+            }
+        });
     }
 
     fn toggle(&self, k: &Key, open: Option<bool>) {
@@ -671,7 +702,7 @@ impl ProcList {
         self.search.set_text("");
         self.search_bar.set_search_mode(false);
         self.query.borrow_mut().clear();
-        *self.ports.borrow_mut() = None;
+        *self.filter.borrow_mut() = Filter::default();
         let mode = match k {
             Key::Proc(..) => "processes",
             Key::Group(_) => match self.ctx.group(k).map(|g| g.kind) {
@@ -698,25 +729,14 @@ impl ProcList {
         }
     }
 
-    /// All visible rows in order. `held` keeps the previous order and appends newcomers.
+    /// All visible rows in order.
     fn rows(&self, held: Option<&HashMap<Key, usize>>) -> Vec<Row> {
         let snap = self.ctx.snap.borrow().clone();
         let groups = self.ctx.groups.borrow().clone();
-        let q = self.query.borrow().clone();
-        let ports = self.ports.borrow();
-        let hit = |p: &Proc| q.is_empty() || matches(p, "", &q, ports.as_ref());
-        let (col, desc) = self.sort.get();
-        let order = |a: &Row, b: &Row| {
-            if let Some(h) = held {
-                let at = |r: &Row| h.get(&r.key).copied().unwrap_or(usize::MAX);
-                return at(a).cmp(&at(b));
-            }
-            let o = compare(col, a, b);
-            // Ties fall back to a fixed order, or idle rows would shuffle on every update.
-            (if desc { o.reverse() } else { o })
-                .then_with(|| compare(Col::Name, a, b))
-                .then_with(|| a.pid.cmp(&b.pid))
-        };
+        let filter = self.filter.borrow();
+        let hit = |p: &Proc| filter.matches(p, "");
+        let sort = self.sort.get();
+        let order = |a: &Row, b: &Row| order(a, b, sort, held);
         let mut out = Vec::new();
         match self.mode.get() {
             m @ (Mode::Apps | Mode::Services) => {
@@ -724,19 +744,18 @@ impl ProcList {
                 let open = self.expanded.borrow();
                 let mut top: Vec<(Row, Vec<Row>)> = Vec::new();
                 for g in groups.iter().filter(|g| g.kind == kind) {
-                    let group = g.name.to_lowercase();
-                    let by_name = q.is_empty() || (ports.is_none() && q.split_whitespace().all(|w| group.contains(w)));
+                    let by_name = filter.matches_name(&g.name);
                     let mut kids: Vec<Row> = g
                         .procs
                         .iter()
                         .map(|&i| &snap.procs[i])
-                        .filter(|p| by_name || matches(p, &group, &q, ports.as_ref()))
+                        .filter(|p| by_name || filter.matches(p, &g.name))
                         .map(|p| proc_row(p, 1))
                         .collect();
                     if kids.is_empty() {
                         continue;
                     }
-                    let expanded = open.contains(&g.key) || (!q.is_empty() && !by_name);
+                    let expanded = open.contains(&g.key) || !by_name;
                     let n = g.procs.len();
                     let user_unit = g.units.iter().filter(|u| u.1);
                     let first = &snap.procs[g.procs[0]];
@@ -749,7 +768,6 @@ impl ProcList {
                         note: if n > 1 { tf("{} processes", &[&n.to_string()]) } else { String::new() },
                         icon: Some(g.icon.clone()),
                         usage: g.usage.clone(),
-                        total: g.usage.clone(),
                         io_known: g.procs.iter().any(|&i| snap.procs[i].read.is_some() || snap.procs[i].kernel),
                         pid: None,
                         user: first.user.as_ref().into(),
@@ -788,12 +806,14 @@ impl ProcList {
                         }
                     }
                 }
-                let mut totals: HashMap<u32, Usage> = HashMap::new();
+                let mut totals: HashMap<u32, (Usage, bool)> = HashMap::new();
                 for p in &snap.procs {
-                    let (u, mut at) = (Usage::of(p), p);
+                    let (u, io_known, mut at) = (Usage::of(p), p.read.is_some() || p.kernel, p);
                     // The limit only guards against a loop in an inconsistent snapshot.
                     for _ in 0..64 {
-                        totals.entry(at.pid).or_default().add(&u);
+                        let t = totals.entry(at.pid).or_default();
+                        t.0.add(&u);
+                        t.1 |= io_known;
                         match idx.get(&at.ppid) {
                             Some(&i) => at = &snap.procs[i],
                             None => break,
@@ -804,7 +824,7 @@ impl ProcList {
                 for p in snap.procs.iter().filter(|p| keep.contains(&p.pid)) {
                     let parent = if idx.contains_key(&p.ppid) { p.ppid } else { 0 };
                     let mut r = proc_row(p, 0);
-                    r.total = totals.remove(&p.pid).unwrap_or_default();
+                    (r.usage, r.io_known) = totals.remove(&p.pid).unwrap_or_default();
                     kids.entry(parent).or_default().push(r);
                 }
                 for v in kids.values_mut() {
@@ -817,10 +837,7 @@ impl ProcList {
                 while let Some(mut r) = stack.pop() {
                     let children = r.pid.and_then(|p| kids.remove(&p)).unwrap_or_default();
                     r.expandable = !children.is_empty();
-                    r.expanded = r.expandable && (is_open(&r.key) || !q.is_empty());
-                    if r.expandable && !r.expanded {
-                        r.usage = r.total.clone();
-                    }
+                    r.expanded = r.expandable && (is_open(&r.key) || !filter.is_empty());
                     if r.expanded {
                         for mut c in children.into_iter().rev() {
                             c.depth = r.depth + 1;
@@ -887,9 +904,8 @@ impl ProcList {
                 self.paint(*c, &cell);
             }
         }
-        if let Some(r) = self.selected() {
-            super::ops::sync(&self.ctx, Some(&r));
-        }
+        // Selected rows may have gone away, which GTK does not report as a change of the selection.
+        self.on_selection();
     }
 }
 
@@ -900,13 +916,17 @@ impl ProcList {
         self.search.set_text(q);
     }
     pub fn select_named(&self, n: &str) {
-        let k = (0..self.store.n_items()).filter_map(|i| row_of(&self.store.item(i))).find(|r| &*r.name == n);
-        if let Some(r) = k {
-            self.select(&r.key);
+        // "a,b" selects the first row of each name.
+        self.sel.unselect_all();
+        for n in n.split(',') {
+            let named = |i: &u32| row_of(&self.store.item(*i)).is_some_and(|r| &*r.name == n);
+            if let Some(i) = (0..self.store.n_items()).find(named) {
+                self.sel.select_item(i, false);
+            }
         }
     }
     pub fn dump(&self) -> String {
-        let sel = self.selected().map(|r| r.name.to_string()).unwrap_or_default();
+        let sel = self.selected().iter().map(|r| r.name.to_string()).collect::<Vec<_>>().join(",");
         let mut s = format!("selected={sel} mode={:?} sort={:?}\n", self.mode.get(), self.sort.get());
         for r in (0..self.store.n_items()).filter_map(|i| row_of(&self.store.item(i))) {
             let cols: Vec<String> = COLS.iter().skip(1).map(|c| cell_text(c.0, &r)).collect();
@@ -935,35 +955,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_word_must_match() {
-        let p = Proc {
-            pid: 42,
-            ppid: 1,
+    fn rows_opened_under_the_pointer_are_sorted() {
+        let row = |pid, cpu| Row {
+            key: Key::Proc(pid, 1),
+            depth: 0,
+            expandable: false,
+            expanded: false,
+            name: "x".into(),
+            note: String::new(),
+            icon: None,
+            usage: Usage { cpu, ..Default::default() },
+            io_known: true,
+            pid: Some(pid),
+            user: "".into(),
             start: 1,
-            name: "tv-remote".into(),
-            cmd: "/usr/bin/python /app/bin/tv-remote".into(),
-            exe: "".into(),
-            cgroup: "".into(),
-            user: "eren".into(),
-            state: 'S',
-            nice: 0,
-            threads: 1,
-            cpu: 0.0,
-            mem: 0,
-            swap: 0,
-            read: None,
-            write: None,
-            gpu: 0.0,
-            vram: 0,
-            gpus: vec![],
-            kernel: false,
+            paused: false,
+            limited: false,
         };
-        for q in ["tv remote", "remote  tv", "tv-remote", "python eren 42"] {
-            assert!(matches(&p, "", q, None), "{q}");
-        }
-        for q in ["tv firefox", "tv 4"] {
-            assert!(!matches(&p, "", q, None), "{q}");
-        }
-        assert!(matches(&p, "living room", "room python", None));
+        let sorted = |held: Option<&HashMap<Key, usize>>| {
+            let mut v = vec![row(1, 1.0), row(2, 5.0), row(3, 9.0), row(4, 2.0)];
+            v.sort_by(|a, b| order(a, b, (Col::Cpu, true), held));
+            v.iter().filter_map(|r| r.pid).collect::<Vec<_>>()
+        };
+        assert_eq!(sorted(None), [3, 2, 4, 1]);
+        assert_eq!(sorted(Some(&HashMap::new())), [3, 2, 4, 1]);
+        let held = [(Key::Proc(1, 1), 0), (Key::Proc(2, 1), 1)].into();
+        assert_eq!(sorted(Some(&held)), [1, 2, 3, 4]);
     }
 }

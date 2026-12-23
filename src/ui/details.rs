@@ -209,8 +209,9 @@ fn limits(ctx: &Rc<Ctx>, units: Vec<(String, String)>) -> adw::PreferencesGroup 
     if !cpu.contains(&now.cpu) {
         cpu.push(now.cpu);
     }
-    const GIB: u64 = 1 << 30;
-    let mut mem: Vec<Option<u64>> = vec![None, Some(GIB / 2), Some(GIB), Some(2 * GIB), Some(4 * GIB), Some(8 * GIB)];
+    // The kernel rounds limits down to whole pages; the same here, so that they are recognized when read back.
+    let mb = |v: u64| Some(v * 1_000_000 / 4096 * 4096);
+    let mut mem: Vec<Option<u64>> = vec![None, mb(500), mb(1000), mb(2000), mb(4000), mb(8000)];
     if !mem.contains(&now.mem) {
         mem.push(now.mem);
     }

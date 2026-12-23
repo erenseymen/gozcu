@@ -6,15 +6,16 @@ fn dec(v: f64, digits: usize) -> String {
     if comma_decimal() { s.replace('.', ",") } else { s }
 }
 
+/// Powers of 1000, as these units are defined and as the rest of GNOME counts.
 pub fn bytes(v: f64) -> String {
     let mut v = v.max(0.0);
-    for u in ["B", "KiB", "MiB", "GiB"] {
-        if v < 1023.5 {
+    for u in ["B", "kB", "MB", "GB"] {
+        if v < 999.5 {
             return format!("{} {u}", dec(v, if u == "B" || v >= 99.95 { 0 } else { 1 }));
         }
-        v /= 1024.0;
+        v /= 1000.0;
     }
-    format!("{} TiB", dec(v, if v >= 99.95 { 0 } else { 1 }))
+    format!("{} TB", dec(v, if v >= 99.95 { 0 } else { 1 }))
 }
 
 pub fn rate(v: f64) -> String {
@@ -97,11 +98,12 @@ mod tests {
     #[test]
     fn sizes() {
         assert_eq!(bytes(0.0), "0 B");
-        assert_eq!(bytes(1023.0), "1023 B");
-        assert_eq!(bytes(1023.9), "1.0 KiB");
-        assert_eq!(bytes(1536.0), "1.5 KiB");
-        assert_eq!(bytes(250.0 * 1048576.0), "250 MiB");
-        assert_eq!(bytes(3.0 * 1024f64.powi(4)), "3.0 TiB");
+        assert_eq!(bytes(999.0), "999 B");
+        assert_eq!(bytes(999.9), "1.0 kB");
+        assert_eq!(bytes(1500.0), "1.5 kB");
+        assert_eq!(bytes(250e6), "250 MB");
+        assert_eq!(bytes(16e9), "16.0 GB");
+        assert_eq!(bytes(3e12), "3.0 TB");
         assert_eq!(percent1(9.96), "10%");
         assert_eq!(percent1(0.04), "0.0%");
     }

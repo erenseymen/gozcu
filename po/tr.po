@@ -346,6 +346,12 @@ msgstr "PID"
 msgid "Name, command, user, PID or :port"
 msgstr "Ad, komut, kullanıcı, PID veya :port"
 
+msgid "a | b finds either of them, a & b only what has both"
+msgstr "a | b ikisinden birini, a & b yalnızca ikisini de içereni bulur"
+
+msgid "{} selected"
+msgstr "{} öge seçili"
+
 msgid "Apps"
 msgstr "Uygulamalar"
 
@@ -394,6 +400,12 @@ msgstr "Hizmeti Durdur"
 msgid "Restart Service"
 msgstr "Hizmeti Yeniden Başlat"
 
+msgid "Stop Services"
+msgstr "Hizmetleri Durdur"
+
+msgid "Restart Services"
+msgstr "Hizmetleri Yeniden Başlat"
+
 msgid "Priority"
 msgstr "Öncelik"
 
@@ -427,6 +439,21 @@ msgstr "Masaüstü oturumunuz buna bağlı. Durdurmak oturumunuzu kapatabilir ve
 msgid "Other programs may depend on this service."
 msgstr "Başka programlar bu hizmete bağlı olabilir."
 
+msgid "Your desktop session depends on some of these. Stopping them can log you out and lose unsaved work."
+msgstr "Masaüstü oturumunuz bunların bazılarına bağlı. Durdurmak oturumunuzu kapatabilir ve kaydedilmemiş işler kaybolabilir."
+
+msgid "Other programs may depend on these services."
+msgstr "Başka programlar bu hizmetlere bağlı olabilir."
+
+msgid "They get no chance to save. Unsaved work will be lost."
+msgstr "Kaydetme fırsatı bulamazlar. Kaydedilmemiş işler kaybolur."
+
+msgid "They are asked to close. Unsaved work may be lost."
+msgstr "Kapanmaları istenir. Kaydedilmemiş işler kaybolabilir."
+
+msgid "{} selected items"
+msgstr "Seçili {} öge"
+
 msgid "It gets no chance to save. Unsaved work will be lost."
 msgstr "Kaydetme fırsatı bulamaz. Kaydedilmemiş işler kaybolur."
 
@@ -450,6 +477,12 @@ msgstr "{} hâlâ çalışıyor"
 
 msgid "Command copied"
 msgstr "Komut kopyalandı"
+
+msgid "{} commands copied"
+msgstr "{} komut kopyalandı"
+
+msgid "Copy Commands"
+msgstr "Komutları Kopyala"
 
 msgid "{} read, {} written"
 msgstr "{} okuma, {} yazma"
