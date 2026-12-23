@@ -98,6 +98,7 @@ impl Resolver {
 
     pub fn from(installed: &[Installed]) -> Self {
         let mut r = Resolver::default();
+        let mut snaps: HashMap<String, ((bool, bool, bool, usize), Rc<App>)> = HashMap::new();
         let theme = gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
         for a in installed {
             let app = Rc::new(App {
@@ -115,7 +116,17 @@ impl Resolver {
             if let Some(exe) = &a.launcher {
                 r.learn_exe(exe.as_ref(), &app);
             }
+            if let Some(s) = &a.snap {
+                // A snap may bring several entries; the main one is visible and named after the snap.
+                let rank = (a.launcher.is_none(), a.shortcut, a.id != format!("{s}_{s}"), a.id.len());
+                if snaps.get(s).is_none_or(|o| rank < o.0) {
+                    snaps.insert(s.clone(), (rank, app.clone()));
+                }
+            }
             r.apps.push(app);
+        }
+        for (s, (_, app)) in snaps {
+            r.by_id.entry(s.to_lowercase()).or_insert(app);
         }
         r
     }
@@ -135,7 +146,7 @@ impl Resolver {
         if better(&self.by_exe, &f) {
             self.by_exe.insert(f, app.clone());
         }
-        let shared = ["/usr/bin", "/usr/sbin", "/bin", "/usr/local/bin", "/usr/games", "/usr/libexec", "/snap/bin"];
+        let shared = ["/usr/bin", "/usr/sbin", "/bin", "/usr/local/bin", "/usr/games", "/usr/libexec", "/snap/bin", "/var/lib/snapd/snap/bin"];
         if !shared.contains(&dir.as_str()) && !dir.starts_with("/home") && better(&self.by_dir, &dir) {
             self.by_dir.insert(dir, app.clone());
         }
@@ -579,6 +590,32 @@ mod tests {
         assert_eq!(id("brave-keep-Default", "/usr/bin/bash", None), "brave-browser");
         // Nothing better is known about this one.
         assert_eq!(id("site", "/usr/bin/bash", None), "site");
+    }
+
+    #[test]
+    fn snaps_are_found_by_their_name() {
+        let entry = |id: &str, snap: &str, exe: &str, shown: bool| Installed {
+            id: id.into(),
+            name: id.into(),
+            launcher: shown.then(|| exe.into()),
+            exe: Some(exe.into()),
+            snap: Some(snap.into()),
+            ..Default::default()
+        };
+        let mut site = entry("chromium_site", "chromium", "/snap/bin/chromium", true);
+        site.shortcut = true;
+        let r = Resolver::from(&[
+            entry("office_a", "office", "/snap/bin/office.a", false),
+            entry("office_office", "office", "/snap/bin/office", true),
+            entry("office_b", "office", "/snap/bin/office.b", true),
+            site,
+            entry("chromium_chromium", "chromium", "/snap/bin/chromium", true),
+        ]);
+        let id = |id: &str| r.resolve(id, "/snap/x/1/bin/x", None).map(|a| a.id.clone());
+        assert_eq!(id("office").as_deref(), Some("office_office"));
+        assert_eq!(id("chromium").as_deref(), Some("chromium_chromium"));
+        assert_eq!(id("chromium_site").as_deref(), Some("chromium_chromium"));
+        assert_eq!(id("onefetch"), None);
     }
 
     #[test]

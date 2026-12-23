@@ -4,7 +4,7 @@ use gtk::{gio, glib, prelude::*};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Installed {
     /// Without `.desktop`.
     pub id: String,
@@ -17,9 +17,11 @@ pub struct Installed {
     pub exe: Option<String>,
     pub args: usize,
     pub wm_class: Option<String>,
-    icon: Option<String>,
+    /// The snap it comes from, which names the control group.
+    pub snap: Option<String>,
+    pub icon: Option<String>,
     /// The picture itself where the sandbox may not be able to find it.
-    image: Option<Vec<u8>>,
+    pub image: Option<Vec<u8>>,
 }
 
 pub fn installed() -> Vec<Installed> {
@@ -41,13 +43,19 @@ fn one(a: &gio::AppInfo) -> Option<Installed> {
         launcher: program.as_ref().filter(|_| !d.is_nodisplay()).map(|p| p.to_string_lossy().into_owned()),
         exe: program
             .and_then(glib::find_program_in_path)
-            .and_then(|p| p.canonicalize().ok())
+            .and_then(follow)
             .map(|p| p.to_string_lossy().into_owned()),
         args: line.split_whitespace().skip(1).filter(|w| !w.starts_with('%')).count(),
         wm_class: d.startup_wm_class().map(|w| w.to_string()),
+        snap: d.string("X-SnapInstanceName").map(|s| s.to_string()),
         image: icon.as_ref().filter(|_| host::flatpak()).and_then(picture),
         icon: icon.and_then(|i| i.to_string()).map(|i| i.to_string()),
     })
+}
+
+/// Every command of every snap is a link to the same program, so those stay as they are.
+fn follow(p: PathBuf) -> Option<PathBuf> {
+    if p.parent()?.ends_with("snap/bin") { Some(p) } else { p.canonicalize().ok() }
 }
 
 /// Flatpak shows the sandbox the icon themes of the system and the user, but not other places.
@@ -80,5 +88,18 @@ impl Installed {
             (_, Some(i)) => i,
             _ => gio::ThemedIcon::new("application-x-executable").upcast(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snap_commands_are_not_followed() {
+        for p in ["/snap/bin/firefox", "/var/lib/snapd/snap/bin/firefox"] {
+            assert_eq!(follow(p.into()), Some(p.into()));
+        }
+        assert_eq!(follow("/proc/self/../self/../version".into()), Some("/proc/version".into()));
     }
 }
