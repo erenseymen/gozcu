@@ -1,0 +1,767 @@
+msgid ""
+msgstr ""
+"Language: de\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Gözcü"
+msgstr "Gözcü"
+
+msgid "Update Speed"
+msgstr "Aktualisierungsrate"
+
+msgid "Every {} s"
+msgstr "Alle {} s"
+
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel"
+
+msgid "About Gözcü"
+msgstr "Info zu Gözcü"
+
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+msgid "Overview"
+msgstr "Übersicht"
+
+msgid "Apps & Processes"
+msgstr "Apps und Prozesse"
+
+msgid "{} processes"
+msgstr "{} Prozesse"
+
+msgid "Search"
+msgstr "Suchen"
+
+msgid "Collapse or expand a row; move through time on a chart"
+msgstr "Zeile ein- oder ausklappen; im Diagramm durch die Zeit bewegen"
+
+msgid "Details"
+msgstr "Details"
+
+msgid "End"
+msgstr "Beenden"
+
+msgid "Force quit"
+msgstr "Beenden erzwingen"
+
+msgid "Force Quit"
+msgstr "Beenden erzwingen"
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "{} d {} h"
+msgstr "{} T. {} Std."
+
+msgid "{} h {} min"
+msgstr "{} Std. {} Min."
+
+msgid "{} min"
+msgstr "{} Min."
+
+msgid "under a minute"
+msgstr "unter einer Minute"
+
+msgid "{} s ago"
+msgstr "vor {} Sek."
+
+msgid "{} min {} s ago"
+msgstr "vor {} Min. {} Sek."
+
+msgid "now"
+msgstr "jetzt"
+
+msgid "Container {}"
+msgstr "Container {}"
+
+msgid "Kernel"
+msgstr "Kernel"
+
+msgid "Login session"
+msgstr "Anmeldesitzung"
+
+msgid "Memory is running out"
+msgstr "Der Arbeitsspeicher wird knapp"
+
+msgid "{} uses the most: {}"
+msgstr "{} verbraucht am meisten: {}"
+
+msgid "{} transfers the most: {}"
+msgstr "{} überträgt am meisten: {}"
+
+msgid "Programs are waiting for the disk"
+msgstr "Programme warten auf den Datenträger"
+
+msgid "Programs are waiting for the processor"
+msgstr "Programme warten auf den Prozessor"
+
+msgid "The processor is hot: {}"
+msgstr "Der Prozessor ist heiß: {}"
+
+msgid "{} has kept a core busy for {}"
+msgstr "{} lastet einen Kern durchgehend aus, seit: {}"
+
+msgid "Fine if it is working on something, otherwise it may be stuck"
+msgstr "In Ordnung, wenn es gerade arbeitet; sonst hängt es vielleicht"
+
+msgid "{} is almost full"
+msgstr "{} ist fast voll"
+
+msgid "{} free"
+msgstr "{} frei"
+
+msgid "A fan is not spinning although the processor is hot"
+msgstr "Ein Lüfter dreht sich nicht, obwohl der Prozessor heiß ist"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "Speicher"
+
+msgid "Disk"
+msgstr "Datenträger"
+
+msgid "Network"
+msgstr "Netzwerk"
+
+msgid "GPU"
+msgstr "GPU"
+
+msgid "Read"
+msgstr "Lesen"
+
+msgid "Write"
+msgstr "Schreiben"
+
+msgid "Download"
+msgstr "Download"
+
+msgid "Upload"
+msgstr "Upload"
+
+msgid "Active {} of the time"
+msgstr "{} der Zeit aktiv"
+
+msgid "Back to Live"
+msgstr "Zurück zu Live"
+
+msgid "Busiest {}"
+msgstr "Am aktivsten {}"
+
+msgid "Busiest right now"
+msgstr "Zurzeit am aktivsten"
+
+msgid "Running for {}"
+msgstr "Laufzeit: {}"
+
+msgid "Everything is running smoothly"
+msgstr "Alles läuft reibungslos"
+
+msgid "Not connected"
+msgstr "Nicht verbunden"
+
+msgid "Asleep"
+msgstr "Im Ruhezustand"
+
+msgid "Battery & Sensors"
+msgstr "Akku und Sensoren"
+
+msgid "Sensors"
+msgstr "Sensoren"
+
+msgid "Charging"
+msgstr "Wird geladen"
+
+msgid "On battery"
+msgstr "Akkubetrieb"
+
+msgid "Full"
+msgstr "Voll"
+
+msgid "Plugged in"
+msgstr "Am Netzteil"
+
+msgid "Unknown"
+msgstr "Unbekannt"
+
+msgid "Share of time in which something had to wait"
+msgstr "Zeitanteil, in dem etwas warten musste"
+
+msgid "Usage"
+msgstr "Auslastung"
+
+msgid "Speed"
+msgstr "Takt"
+
+msgid "Temperature"
+msgstr "Temperatur"
+
+msgid "Load (1 min)"
+msgstr "Last (1 Min.)"
+
+msgid "Uptime"
+msgstr "Betriebszeit"
+
+msgid "Cores"
+msgstr "Kerne"
+
+msgid "Core"
+msgstr "Kern"
+
+msgid "Waiting"
+msgstr "Wartezeit"
+
+msgid "Pressure: {}"
+msgstr "Druck: {}"
+
+msgid "Swap"
+msgstr "Swap"
+
+msgid "Available"
+msgstr "Verfügbar"
+
+msgid "Cache"
+msgstr "Cache"
+
+msgid "Swap used"
+msgstr "Swap belegt"
+
+msgid "Compressed (zswap)"
+msgstr "Komprimiert (zswap)"
+
+msgid "Waiting to be written"
+msgstr "Noch zu schreiben"
+
+msgid "This GPU is powered down to save energy. Gözcü does not wake it up."
+msgstr "Diese GPU ist abgeschaltet, um Energie zu sparen. Gözcü weckt sie nicht auf."
+
+msgid "Video memory"
+msgstr "Videospeicher"
+
+msgid "Video engine"
+msgstr "Video-Engine"
+
+msgid "Memory used"
+msgstr "Speicher belegt"
+
+msgid "Power"
+msgstr "Leistung"
+
+msgid "Counts your own programs only; the driver hides the others."
+msgstr "Zählt nur Ihre eigenen Programme; der Treiber verbirgt die anderen."
+
+msgid "Transfer"
+msgstr "Übertragung"
+
+msgid "Active time"
+msgstr "Aktive Zeit"
+
+msgid "Active"
+msgstr "Aktiv"
+
+msgid "Capacity"
+msgstr "Kapazität"
+
+msgid "File systems"
+msgstr "Dateisysteme"
+
+msgid "Downloaded since boot"
+msgstr "Seit dem Start empfangen"
+
+msgid "Uploaded since boot"
+msgstr "Seit dem Start gesendet"
+
+msgid "Link speed"
+msgstr "Verbindungsgeschwindigkeit"
+
+msgid "Addresses"
+msgstr "Adressen"
+
+msgid "Battery power"
+msgstr "Akkuleistung"
+
+msgid "Charge"
+msgstr "Ladestand"
+
+msgid "State"
+msgstr "Status"
+
+msgid "Remaining"
+msgstr "Verbleibend"
+
+msgid "Health"
+msgstr "Zustand"
+
+msgid "Charge cycles"
+msgstr "Ladezyklen"
+
+msgid "Temperatures"
+msgstr "Temperaturen"
+
+msgid "Fans"
+msgstr "Lüfter"
+
+msgid "Used {}"
+msgstr "Belegt {}"
+
+msgid "Reclaimable cache {}"
+msgstr "Freigebbarer Cache {}"
+
+msgid "Free {}"
+msgstr "Frei {}"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Threads"
+msgstr "Threads"
+
+msgid "User"
+msgstr "Benutzer"
+
+msgid "Started"
+msgstr "Gestartet"
+
+msgid "Today %H:%M"
+msgstr "Heute %H:%M"
+
+msgid "Yesterday %H:%M"
+msgstr "Gestern %H:%M"
+
+msgid "%a %H:%M"
+msgstr "%a %H:%M"
+
+msgid "%b %-d"
+msgstr "%-d. %b"
+
+msgid "%b %-d %Y"
+msgstr "%-d. %b %Y"
+
+msgid "PID"
+msgstr "PID"
+
+msgid "Name, command, user, PID or :port"
+msgstr "Name, Befehl, Benutzer, PID oder :Port"
+
+msgid "a | b finds either of them, a & b only what has both"
+msgstr "a | b findet eines von beiden, a & b nur, was beides enthält"
+
+msgid "{} selected"
+msgstr "{} ausgewählt"
+
+msgid "Apps"
+msgstr "Apps"
+
+msgid "Services"
+msgstr "Dienste"
+
+msgid "Processes"
+msgstr "Prozesse"
+
+msgid "Tree"
+msgstr "Baum"
+
+msgid "Pause"
+msgstr "Anhalten"
+
+msgid "Resume"
+msgstr "Fortsetzen"
+
+msgid "No Results"
+msgstr "Keine Ergebnisse"
+
+msgid "Only an administrator can see this for other users' processes"
+msgstr "Bei Prozessen anderer Benutzer kann das nur ein Administrator sehen"
+
+msgid "Collapse"
+msgstr "Einklappen"
+
+msgid "Expand"
+msgstr "Ausklappen"
+
+msgid "Paused"
+msgstr "Angehalten"
+
+msgid "Limited"
+msgstr "Begrenzt"
+
+msgid "Ports of other users' processes are not visible"
+msgstr "Ports von Prozessen anderer Benutzer sind nicht sichtbar"
+
+msgid "It is no longer running"
+msgstr "Läuft nicht mehr"
+
+msgid "Stop Service"
+msgstr "Dienst stoppen"
+
+msgid "Restart Service"
+msgstr "Dienst neu starten"
+
+msgid "Stop Services"
+msgstr "Dienste stoppen"
+
+msgid "Restart Services"
+msgstr "Dienste neu starten"
+
+msgid "Priority"
+msgstr "Priorität"
+
+msgid "Copy Command"
+msgstr "Befehl kopieren"
+
+msgid "Very high"
+msgstr "Sehr hoch"
+
+msgid "High"
+msgstr "Hoch"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Low"
+msgstr "Niedrig"
+
+msgid "Very low"
+msgstr "Sehr niedrig"
+
+msgid "That did not work: {}"
+msgstr "Das hat nicht geklappt: {}"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Your desktop session depends on this. Stopping it can log you out and lose unsaved work."
+msgstr "Ihre Desktop-Sitzung ist darauf angewiesen. Beim Stoppen werden Sie eventuell abgemeldet, und nicht gespeicherte Arbeit kann verloren gehen."
+
+msgid "Other programs may depend on this service."
+msgstr "Andere Programme sind möglicherweise auf diesen Dienst angewiesen."
+
+msgid "Your desktop session depends on some of these. Stopping them can log you out and lose unsaved work."
+msgstr "Ihre Desktop-Sitzung ist auf einige davon angewiesen. Beim Stoppen werden Sie eventuell abgemeldet, und nicht gespeicherte Arbeit kann verloren gehen."
+
+msgid "Other programs may depend on these services."
+msgstr "Andere Programme sind möglicherweise auf diese Dienste angewiesen."
+
+msgid "They get no chance to save. Unsaved work will be lost."
+msgstr "Sie können nichts mehr speichern. Nicht gespeicherte Arbeit geht verloren."
+
+msgid "They are asked to close. Unsaved work may be lost."
+msgstr "Sie werden aufgefordert, sich zu schließen. Nicht gespeicherte Arbeit kann verloren gehen."
+
+msgid "{} selected items"
+msgstr "{} ausgewählte Elemente"
+
+msgid "It gets no chance to save. Unsaved work will be lost."
+msgstr "Es kann nichts mehr gespeichert werden. Nicht gespeicherte Arbeit geht verloren."
+
+msgid "It is asked to close. Unsaved work may be lost."
+msgstr "Es wird zum Schließen aufgefordert. Nicht gespeicherte Arbeit kann verloren gehen."
+
+msgid "Stop {}?"
+msgstr "{} stoppen?"
+
+msgid "Force {} to quit?"
+msgstr "{} zwangsweise beenden?"
+
+msgid "End {}?"
+msgstr "{} beenden?"
+
+msgid "Restart {}?"
+msgstr "{} neu starten?"
+
+msgid "{} is still running"
+msgstr "{} läuft noch"
+
+msgid "Command copied"
+msgstr "Befehl kopiert"
+
+msgid "{} commands copied"
+msgstr "{} Befehle kopiert"
+
+msgid "Copy Commands"
+msgstr "Befehle kopieren"
+
+msgid "{} read, {} written"
+msgstr "{} gelesen, {} geschrieben"
+
+msgid "systemd unit"
+msgstr "systemd-Unit"
+
+msgid "Command"
+msgstr "Befehl"
+
+msgid "Program file"
+msgstr "Programmdatei"
+
+msgid "Started by"
+msgstr "Gestartet von"
+
+msgid "Running for"
+msgstr "Laufzeit"
+
+msgid "Control group"
+msgstr "Kontrollgruppe"
+
+msgid "Custom ({})"
+msgstr "Benutzerdefiniert ({})"
+
+msgid "Limits"
+msgstr "Grenzen"
+
+msgid "Keeps a greedy app in check without closing it. Lasts until the app exits."
+msgstr "Hält eine ressourcenhungrige App im Zaum, ohne sie zu schließen. Gilt, bis die App beendet wird."
+
+msgid "No limit"
+msgstr "Keine Grenze"
+
+msgid "{} core(s)"
+msgstr "{} Kern(e)"
+
+msgid "{} of a core"
+msgstr "{} eines Kerns"
+
+msgid "Above this it is slowed down and moved to swap, not killed"
+msgstr "Darüber wird sie verlangsamt und in den Swap ausgelagert, nicht beendet"
+
+msgid "Open files"
+msgstr "Offene Dateien"
+
+msgid "Listening on ports"
+msgstr "Lauscht auf Ports"
+
+msgid "and {} more"
+msgstr "und {} weitere"
+
+msgid "Live"
+msgstr "Live"
+
+msgid "The display is paused, recording continues"
+msgstr "Die Anzeige ist angehalten, die Aufzeichnung läuft weiter"
+
+msgid "Pause the display"
+msgstr "Anzeige anhalten"
+
+msgid "Resume the display"
+msgstr "Anzeige fortsetzen"
+
+msgid "Pause or resume the display"
+msgstr "Anzeige anhalten oder fortsetzen"
+
+msgid "Keep Recording in the Background"
+msgstr "Im Hintergrund weiter aufzeichnen"
+
+msgid "From now on, the last 10 minutes are there when you open Gözcü"
+msgstr "Ab jetzt sind die letzten 10 Minuten da, wenn Sie Gözcü öffnen"
+
+msgid "Gözcü no longer records in the background"
+msgstr "Gözcü zeichnet nicht mehr im Hintergrund auf"
+
+msgid "Could not change the setting: {}"
+msgstr "Die Einstellung konnte nicht geändert werden: {}"
+
+msgid "Tray Icon and Graph on the Screen"
+msgstr "Tray-Symbol und Diagramm auf dem Bildschirm"
+
+msgid "The tray icon has more options for the graph"
+msgstr "Das Tray-Symbol bietet weitere Optionen für das Diagramm"
+
+msgid "The tray icon and the graph are gone"
+msgstr "Tray-Symbol und Diagramm sind ausgeblendet"
+
+msgid "Open Gözcü"
+msgstr "Gözcü öffnen"
+
+msgid "Graph on the Screen"
+msgstr "Diagramm auf dem Bildschirm"
+
+msgid "Position"
+msgstr "Position"
+
+msgid "Turn Off Tray Mode"
+msgstr "Tray-Modus ausschalten"
+
+msgid "Top Left"
+msgstr "Oben links"
+
+msgid "Top Right"
+msgstr "Oben rechts"
+
+msgid "Bottom Left"
+msgstr "Unten links"
+
+msgid "Bottom Right"
+msgstr "Unten rechts"
+
+msgid "Let Clicks Through"
+msgstr "Klicks durchlassen"
+
+msgid "Press the new shortcut. Backspace turns the shortcut off, Esc cancels."
+msgstr "Drücken Sie das neue Tastenkürzel. Die Rücktaste schaltet es aus, Esc bricht ab."
+
+msgid "{} is needed for something else. Press another shortcut."
+msgstr "{} wird für etwas anderes benötigt. Drücken Sie ein anderes Tastenkürzel."
+
+msgid "{} is already the shortcut for “{}”."
+msgstr "{} ist bereits das Tastenkürzel für „{}“."
+
+msgid "Replace"
+msgstr "Ersetzen"
+
+msgid "Reset All"
+msgstr "Alle zurücksetzen"
+
+msgid "Return every shortcut to its default"
+msgstr "Alle Tastenkürzel auf den Standard zurücksetzen"
+
+msgid "Click a shortcut to change it"
+msgstr "Zum Ändern auf ein Tastenkürzel klicken"
+
+msgid "Reset to Default"
+msgstr "Auf Standard zurücksetzen"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "All shortcuts are back to their defaults"
+msgstr "Alle Tastenkürzel sind wieder auf dem Standard"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "Fixed"
+msgstr "Fest vorgegeben"
+
+msgid "Menu of the selected row"
+msgstr "Menü der ausgewählten Zeile"
+
+msgid "Integrated GPU"
+msgstr "Integrierte GPU"
+
+msgid "Dedicated GPU"
+msgstr "Dedizierte GPU"
+
+msgid "Not used by any program"
+msgstr "Von keinem Programm verwendet"
+
+msgid "Not recorded"
+msgstr "Nicht aufgezeichnet"
+
+msgid "Memory Guard"
+msgstr "Speicherwächter"
+
+msgid "A {} tab"
+msgstr "Ein Tab von {}"
+
+msgid "Gözcü found no program it could close"
+msgstr "Gözcü hat kein Programm gefunden, das es schließen könnte"
+
+msgid "Closed to free memory: {}"
+msgstr "Geschlossen, um Speicher freizugeben: {}"
+
+msgid "It was using {}. Memory was about to run out."
+msgstr "Belegt waren {}. Der Arbeitsspeicher war fast erschöpft."
+
+msgid "Nothing suitable is running"
+msgstr "Es läuft nichts Passendes"
+
+msgid "{} on this computer. Free now: {}"
+msgstr "{} auf diesem Computer. Jetzt frei: {}"
+
+msgid "This computer has no swap"
+msgstr "Dieser Computer hat keinen Swap"
+
+msgid "Swap is not taken into account"
+msgstr "Swap wird nicht berücksichtigt"
+
+msgid "None"
+msgstr "Keine"
+
+msgid "Remove from the List"
+msgstr "Aus der Liste entfernen"
+
+msgid "Add a Program…"
+msgstr "Programm hinzufügen …"
+
+msgid "Add a Program"
+msgstr "Programm hinzufügen"
+
+msgid "Search or type a name"
+msgstr "Suchen oder Namen eingeben"
+
+msgid "Not running now"
+msgstr "Läuft gerade nicht"
+
+msgid "earlyoom is also on"
+msgstr "earlyoom ist ebenfalls aktiv"
+
+msgid "It does the same job. With both on, two programs could be closed where one is enough."
+msgstr "Es erfüllt dieselbe Aufgabe. Wenn beide aktiv sind, könnten zwei Programme geschlossen werden, obwohl eines genügt."
+
+msgid "Turn Off earlyoom"
+msgstr "earlyoom ausschalten"
+
+msgid "Would be closed now"
+msgstr "Würde jetzt geschlossen"
+
+msgid "Close These First"
+msgstr "Diese zuerst schließen"
+
+msgid "Never Close These"
+msgstr "Diese nie schließen"
+
+msgid "Closed Recently"
+msgstr "Kürzlich geschlossen"
+
+msgid "Close a Program When Memory Runs Out"
+msgstr "Bei Speichermangel ein Programm schließen"
+
+msgid "Keeps the computer from freezing. Unsaved work in the closed program is lost."
+msgstr "Verhindert, dass der Computer einfriert. Nicht gespeicherte Arbeit im geschlossenen Programm geht verloren."
+
+msgid "When"
+msgstr "Wann"
+
+msgid "Both must be true. At half of these values the program is forced to close at once."
+msgstr "Beides muss zutreffen. Bei der Hälfte dieser Werte wird das Programm sofort zwangsweise geschlossen."
+
+msgid "Free memory is below (%)"
+msgstr "Freier Speicher liegt unter (%)"
+
+msgid "Free swap is below (%)"
+msgstr "Freier Swap liegt unter (%)"
+
+msgid "Which"
+msgstr "Welches"
+
+msgid "The one that frees the most memory; those to close first are preferred unless another uses far more. The desktop, system services and other users' programs are never closed."
+msgstr "Das Programm, das am meisten Speicher freigibt; zuerst zu schließende werden bevorzugt, sofern kein anderes weit mehr belegt. Desktop, Systemdienste und Programme anderer Benutzer werden nie geschlossen."
+
+msgid "Gözcü closes a program when memory runs out"
+msgstr "Gözcü schließt bei Speichermangel ein Programm"
+
+msgid "Gözcü no longer closes programs"
+msgstr "Gözcü schließt keine Programme mehr"
+
+msgid "Gözcü could not leave the Flatpak sandbox, so it cannot see other programs"
+msgstr "Gözcü konnte die Flatpak-Sandbox nicht verlassen und kann daher keine anderen Programme sehen"
+
+msgid "B"
+msgstr "B"
+
+msgid "kB"
+msgstr "kB"
+
+msgid "MB"
+msgstr "MB"
+
+msgid "GB"
+msgstr "GB"
+
+msgid "TB"
+msgstr "TB"
+
+msgid "{}/s"
+msgstr "{}/s"

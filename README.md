@@ -2,7 +2,7 @@
 
 # Gözcü
 
-GNOME için süreç yöneticisi ve sistem monitörü. Rust, GTK 4 ve libadwaita ile yazıldı; arayüz Türkçe ve İngilizce.
+GNOME için süreç yöneticisi ve sistem monitörü. Rust, GTK 4 ve libadwaita ile yazıldı; arayüz Türkçe, İngilizce, Almanca, Fransızca, İspanyolca, Brezilya Portekizcesi ve Rusça.
 
 ## Farkı ne?
 
@@ -51,7 +51,9 @@ Flatpak dışında GTK 4.16+, libadwaita 1.7+, Rust 1.92+ ve systemd gerekir.
 
 ## Geliştirme
 
-`cargo test` testleri çalıştırır; çevrilmemiş arayüz metni varsa test başarısız olur (`po/tr.po`).
+`cargo test` testleri çalıştırır; Türkçesi eksik arayüz metni varsa test başarısız olur (`po/tr.po`).
+
+Almanca, Fransızca, İspanyolca, Portekizce ve Rusça çevirileri yapay zekâ yazdı; ana dili konuşan biri henüz gözden geçirmedi. Düzeltmelerinizi bekliyoruz: `po/` içindeki dosyayı düzenleyin. Orada eksik olan metin İngilizce görünür. Yeni bir dil için `.po` dosyasını `src/i18n.rs` içindeki `LANGS` listesine ekleyin.
 
 | Yer | Görev |
 |---|---|

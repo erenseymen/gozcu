@@ -6,9 +6,19 @@
   <name>Gözcü</name>
   <summary>Process manager and system monitor</summary>
   <summary xml:lang="tr">Süreç yöneticisi ve sistem monitörü</summary>
+  <summary xml:lang="de">Prozessverwaltung und Systemüberwachung</summary>
+  <summary xml:lang="fr">Gestionnaire de processus et moniteur système</summary>
+  <summary xml:lang="es">Gestor de procesos y monitor del sistema</summary>
+  <summary xml:lang="pt">Gerenciador de processos e monitor do sistema</summary>
+  <summary xml:lang="ru">Диспетчер процессов и системный монитор</summary>
   <description>
     <p>Gözcü shows what your computer is doing, says in plain words when something is wrong, and lets you go back a few minutes to see what caused it.</p>
     <p xml:lang="tr">Gözcü bilgisayarınızın ne yaptığını gösterir, bir sorun olduğunda bunu açıkça söyler ve nedenini görmek için birkaç dakika geriye gitmenizi sağlar.</p>
+    <p xml:lang="de">Gözcü zeigt, was Ihr Computer tut, sagt in klaren Worten, wenn etwas nicht stimmt, und lässt Sie einige Minuten zurückgehen, um die Ursache zu finden.</p>
+    <p xml:lang="fr">Gözcü montre ce que fait votre ordinateur, dit clairement quand quelque chose ne va pas et vous permet de revenir quelques minutes en arrière pour en trouver la cause.</p>
+    <p xml:lang="es">Gözcü muestra qué está haciendo su equipo, le dice con palabras claras cuando algo va mal y le permite retroceder unos minutos para ver la causa.</p>
+    <p xml:lang="pt">O Gözcü mostra o que seu computador está fazendo, diz com clareza quando algo está errado e permite voltar alguns minutos para ver a causa.</p>
+    <p xml:lang="ru">Gözcü показывает, чем занят компьютер, понятно сообщает о неполадках и позволяет вернуться на несколько минут назад, чтобы найти причину.</p>
   </description>
   <launchable type="desktop-id">io.github.erenseymen.gozcu.desktop</launchable>
   <url type="homepage">https://github.com/erenseymen/gozcu</url>

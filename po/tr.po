@@ -747,3 +747,21 @@ msgstr "Gözcü artık program kapatmıyor"
 
 msgid "Gözcü could not leave the Flatpak sandbox, so it cannot see other programs"
 msgstr "Gözcü, Flatpak korumalı alanının dışına çıkamadı; bu yüzden diğer programları göremiyor"
+
+msgid "B"
+msgstr "B"
+
+msgid "kB"
+msgstr "kB"
+
+msgid "MB"
+msgstr "MB"
+
+msgid "GB"
+msgstr "GB"
+
+msgid "TB"
+msgstr "TB"
+
+msgid "{}/s"
+msgstr "{}/s"

@@ -2,7 +2,7 @@
 
 # Gözcü
 
-A process manager and system monitor for GNOME, written in Rust with GTK 4 and libadwaita. The interface is available in English and Turkish. *Gözcü* is Turkish for "lookout".
+A process manager and system monitor for GNOME, written in Rust with GTK 4 and libadwaita. The interface is available in English, Turkish, German, French, Spanish, Brazilian Portuguese and Russian. *Gözcü* is Turkish for "lookout".
 
 ## What makes it different?
 
@@ -52,6 +52,8 @@ Outside Flatpak, requires GTK 4.16+, libadwaita 1.7+, Rust 1.92+ and systemd.
 ## Development
 
 `cargo test` runs the tests; they fail if any interface text is missing its Turkish translation (`po/tr.po`).
+
+The German, French, Spanish, Portuguese and Russian translations were written by AI and have not been reviewed by native speakers. Corrections are welcome: edit the file in `po/`. Text missing there is shown in English. To add a language, add its `.po` file to `LANGS` in `src/i18n.rs`.
 
 | Location | Purpose |
 |---|---|

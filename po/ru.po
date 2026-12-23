@@ -1,0 +1,767 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Gözcü"
+msgstr "Gözcü"
+
+msgid "Update Speed"
+msgstr "Частота обновления"
+
+msgid "Every {} s"
+msgstr "Каждые {} с"
+
+msgid "Keyboard Shortcuts"
+msgstr "Комбинации клавиш"
+
+msgid "About Gözcü"
+msgstr "О приложении Gözcü"
+
+msgid "Main Menu"
+msgstr "Главное меню"
+
+msgid "Overview"
+msgstr "Обзор"
+
+msgid "Apps & Processes"
+msgstr "Приложения и процессы"
+
+msgid "{} processes"
+msgstr "Процессов: {}"
+
+msgid "Search"
+msgstr "Поиск"
+
+msgid "Collapse or expand a row; move through time on a chart"
+msgstr "Свернуть или развернуть строку; перемещаться по времени на графике"
+
+msgid "Details"
+msgstr "Подробности"
+
+msgid "End"
+msgstr "Завершить"
+
+msgid "Force quit"
+msgstr "Завершить принудительно"
+
+msgid "Force Quit"
+msgstr "Завершить принудительно"
+
+msgid "Close"
+msgstr "Закрыть"
+
+msgid "{} d {} h"
+msgstr "{} д {} ч"
+
+msgid "{} h {} min"
+msgstr "{} ч {} мин"
+
+msgid "{} min"
+msgstr "{} мин"
+
+msgid "under a minute"
+msgstr "меньше минуты"
+
+msgid "{} s ago"
+msgstr "{} с назад"
+
+msgid "{} min {} s ago"
+msgstr "{} мин {} с назад"
+
+msgid "now"
+msgstr "сейчас"
+
+msgid "Container {}"
+msgstr "Контейнер {}"
+
+msgid "Kernel"
+msgstr "Ядро системы"
+
+msgid "Login session"
+msgstr "Сеанс пользователя"
+
+msgid "Memory is running out"
+msgstr "Заканчивается память"
+
+msgid "{} uses the most: {}"
+msgstr "Больше всего использует {}: {}"
+
+msgid "{} transfers the most: {}"
+msgstr "Больше всего передаёт {}: {}"
+
+msgid "Programs are waiting for the disk"
+msgstr "Программы ждут диск"
+
+msgid "Programs are waiting for the processor"
+msgstr "Программы ждут процессор"
+
+msgid "The processor is hot: {}"
+msgstr "Процессор перегрет: {}"
+
+msgid "{} has kept a core busy for {}"
+msgstr "{} непрерывно занимает одно ядро: {}"
+
+msgid "Fine if it is working on something, otherwise it may be stuck"
+msgstr "Это нормально, если программа чем-то занята; иначе она могла зависнуть"
+
+msgid "{} is almost full"
+msgstr "{}: почти нет места"
+
+msgid "{} free"
+msgstr "Свободно {}"
+
+msgid "A fan is not spinning although the processor is hot"
+msgstr "Вентилятор не вращается, хотя процессор горячий"
+
+msgid "CPU"
+msgstr "ЦП"
+
+msgid "Memory"
+msgstr "Память"
+
+msgid "Disk"
+msgstr "Диск"
+
+msgid "Network"
+msgstr "Сеть"
+
+msgid "GPU"
+msgstr "ГП"
+
+msgid "Read"
+msgstr "Чтение"
+
+msgid "Write"
+msgstr "Запись"
+
+msgid "Download"
+msgstr "Загрузка"
+
+msgid "Upload"
+msgstr "Отправка"
+
+msgid "Active {} of the time"
+msgstr "Активен {} времени"
+
+msgid "Back to Live"
+msgstr "К текущему моменту"
+
+msgid "Busiest {}"
+msgstr "Самые активные {}"
+
+msgid "Busiest right now"
+msgstr "Самые активные сейчас"
+
+msgid "Running for {}"
+msgstr "Время работы: {}"
+
+msgid "Everything is running smoothly"
+msgstr "Всё работает нормально"
+
+msgid "Not connected"
+msgstr "Нет подключения"
+
+msgid "Asleep"
+msgstr "В спящем режиме"
+
+msgid "Battery & Sensors"
+msgstr "Батарея и датчики"
+
+msgid "Sensors"
+msgstr "Датчики"
+
+msgid "Charging"
+msgstr "Заряжается"
+
+msgid "On battery"
+msgstr "От батареи"
+
+msgid "Full"
+msgstr "Заряжена"
+
+msgid "Plugged in"
+msgstr "Подключена к сети"
+
+msgid "Unknown"
+msgstr "Неизвестно"
+
+msgid "Share of time in which something had to wait"
+msgstr "доля времени, когда чему-то приходилось ждать"
+
+msgid "Usage"
+msgstr "Использование"
+
+msgid "Speed"
+msgstr "Частота"
+
+msgid "Temperature"
+msgstr "Температура"
+
+msgid "Load (1 min)"
+msgstr "Нагрузка (1 мин)"
+
+msgid "Uptime"
+msgstr "Время работы"
+
+msgid "Cores"
+msgstr "Ядра"
+
+msgid "Core"
+msgstr "Ядро"
+
+msgid "Waiting"
+msgstr "Ожидание"
+
+msgid "Pressure: {}"
+msgstr "Давление: {}"
+
+msgid "Swap"
+msgstr "Подкачка"
+
+msgid "Available"
+msgstr "Доступно"
+
+msgid "Cache"
+msgstr "Кэш"
+
+msgid "Swap used"
+msgstr "Занято в подкачке"
+
+msgid "Compressed (zswap)"
+msgstr "Сжато (zswap)"
+
+msgid "Waiting to be written"
+msgstr "Ожидает записи"
+
+msgid "This GPU is powered down to save energy. Gözcü does not wake it up."
+msgstr "Этот ГП отключён для экономии энергии. Gözcü его не пробуждает."
+
+msgid "Video memory"
+msgstr "Видеопамять"
+
+msgid "Video engine"
+msgstr "Видеодвижок"
+
+msgid "Memory used"
+msgstr "Занято памяти"
+
+msgid "Power"
+msgstr "Мощность"
+
+msgid "Counts your own programs only; the driver hides the others."
+msgstr "Учитываются только ваши программы; остальные драйвер скрывает."
+
+msgid "Transfer"
+msgstr "Передача данных"
+
+msgid "Active time"
+msgstr "Время активности"
+
+msgid "Active"
+msgstr "Активность"
+
+msgid "Capacity"
+msgstr "Ёмкость"
+
+msgid "File systems"
+msgstr "Файловые системы"
+
+msgid "Downloaded since boot"
+msgstr "Загружено с момента запуска"
+
+msgid "Uploaded since boot"
+msgstr "Отправлено с момента запуска"
+
+msgid "Link speed"
+msgstr "Скорость соединения"
+
+msgid "Addresses"
+msgstr "Адреса"
+
+msgid "Battery power"
+msgstr "Мощность батареи"
+
+msgid "Charge"
+msgstr "Заряд"
+
+msgid "State"
+msgstr "Состояние"
+
+msgid "Remaining"
+msgstr "Осталось"
+
+msgid "Health"
+msgstr "Состояние батареи"
+
+msgid "Charge cycles"
+msgstr "Циклы зарядки"
+
+msgid "Temperatures"
+msgstr "Температура"
+
+msgid "Fans"
+msgstr "Вентиляторы"
+
+msgid "Used {}"
+msgstr "Занято {}"
+
+msgid "Reclaimable cache {}"
+msgstr "Освобождаемый кэш {}"
+
+msgid "Free {}"
+msgstr "Свободно {}"
+
+msgid "Name"
+msgstr "Имя"
+
+msgid "Threads"
+msgstr "Потоки"
+
+msgid "User"
+msgstr "Пользователь"
+
+msgid "Started"
+msgstr "Запуск"
+
+msgid "Today %H:%M"
+msgstr "Сегодня %H:%M"
+
+msgid "Yesterday %H:%M"
+msgstr "Вчера %H:%M"
+
+msgid "%a %H:%M"
+msgstr "%a %H:%M"
+
+msgid "%b %-d"
+msgstr "%-d %b"
+
+msgid "%b %-d %Y"
+msgstr "%-d %b %Y"
+
+msgid "PID"
+msgstr "PID"
+
+msgid "Name, command, user, PID or :port"
+msgstr "Имя, команда, пользователь, PID или :порт"
+
+msgid "a | b finds either of them, a & b only what has both"
+msgstr "a | b находит любое из двух, a & b — только то, что содержит оба"
+
+msgid "{} selected"
+msgstr "Выбрано: {}"
+
+msgid "Apps"
+msgstr "Приложения"
+
+msgid "Services"
+msgstr "Службы"
+
+msgid "Processes"
+msgstr "Процессы"
+
+msgid "Tree"
+msgstr "Дерево"
+
+msgid "Pause"
+msgstr "Приостановить"
+
+msgid "Resume"
+msgstr "Возобновить"
+
+msgid "No Results"
+msgstr "Ничего не найдено"
+
+msgid "Only an administrator can see this for other users' processes"
+msgstr "Для процессов других пользователей это видно только администратору"
+
+msgid "Collapse"
+msgstr "Свернуть"
+
+msgid "Expand"
+msgstr "Развернуть"
+
+msgid "Paused"
+msgstr "Приостановлено"
+
+msgid "Limited"
+msgstr "Ограничено"
+
+msgid "Ports of other users' processes are not visible"
+msgstr "Порты процессов других пользователей не видны"
+
+msgid "It is no longer running"
+msgstr "Больше не работает"
+
+msgid "Stop Service"
+msgstr "Остановить службу"
+
+msgid "Restart Service"
+msgstr "Перезапустить службу"
+
+msgid "Stop Services"
+msgstr "Остановить службы"
+
+msgid "Restart Services"
+msgstr "Перезапустить службы"
+
+msgid "Priority"
+msgstr "Приоритет"
+
+msgid "Copy Command"
+msgstr "Копировать команду"
+
+msgid "Very high"
+msgstr "Очень высокий"
+
+msgid "High"
+msgstr "Высокий"
+
+msgid "Normal"
+msgstr "Обычный"
+
+msgid "Low"
+msgstr "Низкий"
+
+msgid "Very low"
+msgstr "Очень низкий"
+
+msgid "That did not work: {}"
+msgstr "Не удалось выполнить: {}"
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Your desktop session depends on this. Stopping it can log you out and lose unsaved work."
+msgstr "От этого зависит ваш сеанс рабочего стола. Остановка может завершить сеанс, и несохранённые данные будут потеряны."
+
+msgid "Other programs may depend on this service."
+msgstr "От этой службы могут зависеть другие программы."
+
+msgid "Your desktop session depends on some of these. Stopping them can log you out and lose unsaved work."
+msgstr "От некоторых из этих элементов зависит ваш сеанс рабочего стола. Остановка может завершить сеанс, и несохранённые данные будут потеряны."
+
+msgid "Other programs may depend on these services."
+msgstr "От этих служб могут зависеть другие программы."
+
+msgid "They get no chance to save. Unsaved work will be lost."
+msgstr "Они не смогут ничего сохранить. Несохранённые данные будут потеряны."
+
+msgid "They are asked to close. Unsaved work may be lost."
+msgstr "Им будет отправлен запрос на закрытие. Несохранённые данные могут быть потеряны."
+
+msgid "{} selected items"
+msgstr "выбранные элементы ({})"
+
+msgid "It gets no chance to save. Unsaved work will be lost."
+msgstr "Возможности сохранить данные не будет. Несохранённые данные будут потеряны."
+
+msgid "It is asked to close. Unsaved work may be lost."
+msgstr "Будет отправлен запрос на закрытие. Несохранённые данные могут быть потеряны."
+
+msgid "Stop {}?"
+msgstr "Остановить {}?"
+
+msgid "Force {} to quit?"
+msgstr "Принудительно завершить {}?"
+
+msgid "End {}?"
+msgstr "Завершить {}?"
+
+msgid "Restart {}?"
+msgstr "Перезапустить {}?"
+
+msgid "{} is still running"
+msgstr "{} всё ещё работает"
+
+msgid "Command copied"
+msgstr "Команда скопирована"
+
+msgid "{} commands copied"
+msgstr "Скопировано команд: {}"
+
+msgid "Copy Commands"
+msgstr "Копировать команды"
+
+msgid "{} read, {} written"
+msgstr "Чтение {}, запись {}"
+
+msgid "systemd unit"
+msgstr "Юнит systemd"
+
+msgid "Command"
+msgstr "Команда"
+
+msgid "Program file"
+msgstr "Файл программы"
+
+msgid "Started by"
+msgstr "Кем запущено"
+
+msgid "Running for"
+msgstr "Время работы"
+
+msgid "Control group"
+msgstr "Контрольная группа"
+
+msgid "Custom ({})"
+msgstr "Особый ({})"
+
+msgid "Limits"
+msgstr "Ограничения"
+
+msgid "Keeps a greedy app in check without closing it. Lasts until the app exits."
+msgstr "Сдерживает прожорливое приложение, не закрывая его. Действует до завершения приложения."
+
+msgid "No limit"
+msgstr "Без ограничений"
+
+msgid "{} core(s)"
+msgstr "Ядер: {}"
+
+msgid "{} of a core"
+msgstr "{} одного ядра"
+
+msgid "Above this it is slowed down and moved to swap, not killed"
+msgstr "При превышении оно замедляется и вытесняется в подкачку, но не завершается"
+
+msgid "Open files"
+msgstr "Открытые файлы"
+
+msgid "Listening on ports"
+msgstr "Прослушиваемые порты"
+
+msgid "and {} more"
+msgstr "и ещё {}"
+
+msgid "Live"
+msgstr "В реальном времени"
+
+msgid "The display is paused, recording continues"
+msgstr "Отображение приостановлено, запись продолжается"
+
+msgid "Pause the display"
+msgstr "Приостановить отображение"
+
+msgid "Resume the display"
+msgstr "Возобновить отображение"
+
+msgid "Pause or resume the display"
+msgstr "Приостановить или возобновить отображение"
+
+msgid "Keep Recording in the Background"
+msgstr "Продолжать запись в фоне"
+
+msgid "From now on, the last 10 minutes are there when you open Gözcü"
+msgstr "Теперь при открытии Gözcü будут доступны последние 10 минут"
+
+msgid "Gözcü no longer records in the background"
+msgstr "Gözcü больше не ведёт запись в фоне"
+
+msgid "Could not change the setting: {}"
+msgstr "Не удалось изменить настройку: {}"
+
+msgid "Tray Icon and Graph on the Screen"
+msgstr "Значок в трее и график на экране"
+
+msgid "The tray icon has more options for the graph"
+msgstr "В меню значка в трее есть другие настройки графика"
+
+msgid "The tray icon and the graph are gone"
+msgstr "Значок в трее и график убраны"
+
+msgid "Open Gözcü"
+msgstr "Открыть Gözcü"
+
+msgid "Graph on the Screen"
+msgstr "График на экране"
+
+msgid "Position"
+msgstr "Расположение"
+
+msgid "Turn Off Tray Mode"
+msgstr "Отключить режим трея"
+
+msgid "Top Left"
+msgstr "Слева вверху"
+
+msgid "Top Right"
+msgstr "Справа вверху"
+
+msgid "Bottom Left"
+msgstr "Слева внизу"
+
+msgid "Bottom Right"
+msgstr "Справа внизу"
+
+msgid "Let Clicks Through"
+msgstr "Пропускать щелчки"
+
+msgid "Press the new shortcut. Backspace turns the shortcut off, Esc cancels."
+msgstr "Нажмите новую комбинацию. Backspace отключает комбинацию, Esc отменяет."
+
+msgid "{} is needed for something else. Press another shortcut."
+msgstr "{} уже нужно для другого. Нажмите другую комбинацию."
+
+msgid "{} is already the shortcut for “{}”."
+msgstr "{} уже назначено действию «{}»."
+
+msgid "Replace"
+msgstr "Заменить"
+
+msgid "Reset All"
+msgstr "Сбросить всё"
+
+msgid "Return every shortcut to its default"
+msgstr "Вернуть все комбинации к значениям по умолчанию"
+
+msgid "Click a shortcut to change it"
+msgstr "Щёлкните комбинацию, чтобы изменить её"
+
+msgid "Reset to Default"
+msgstr "Вернуть значение по умолчанию"
+
+msgid "Off"
+msgstr "Отключено"
+
+msgid "All shortcuts are back to their defaults"
+msgstr "Все комбинации возвращены к значениям по умолчанию"
+
+msgid "Undo"
+msgstr "Отменить"
+
+msgid "Fixed"
+msgstr "Неизменяемые"
+
+msgid "Menu of the selected row"
+msgstr "Меню выбранной строки"
+
+msgid "Integrated GPU"
+msgstr "Встроенный ГП"
+
+msgid "Dedicated GPU"
+msgstr "Дискретный ГП"
+
+msgid "Not used by any program"
+msgstr "Не используется программами"
+
+msgid "Not recorded"
+msgstr "Не записано"
+
+msgid "Memory Guard"
+msgstr "Защита памяти"
+
+msgid "A {} tab"
+msgstr "Вкладка {}"
+
+msgid "Gözcü found no program it could close"
+msgstr "Gözcü не нашёл программу, которую можно закрыть"
+
+msgid "Closed to free memory: {}"
+msgstr "Закрыто для освобождения памяти: {}"
+
+msgid "It was using {}. Memory was about to run out."
+msgstr "Занимало {}. Память почти закончилась."
+
+msgid "Nothing suitable is running"
+msgstr "Нет подходящих запущенных программ"
+
+msgid "{} on this computer. Free now: {}"
+msgstr "{} на этом компьютере. Сейчас свободно: {}"
+
+msgid "This computer has no swap"
+msgstr "На этом компьютере нет подкачки"
+
+msgid "Swap is not taken into account"
+msgstr "Подкачка не учитывается"
+
+msgid "None"
+msgstr "Нет"
+
+msgid "Remove from the List"
+msgstr "Удалить из списка"
+
+msgid "Add a Program…"
+msgstr "Добавить программу…"
+
+msgid "Add a Program"
+msgstr "Добавить программу"
+
+msgid "Search or type a name"
+msgstr "Найдите или введите имя"
+
+msgid "Not running now"
+msgstr "Сейчас не запущено"
+
+msgid "earlyoom is also on"
+msgstr "earlyoom тоже включён"
+
+msgid "It does the same job. With both on, two programs could be closed where one is enough."
+msgstr "Он делает то же самое. Если включены оба, могут закрыться две программы, хотя достаточно одной."
+
+msgid "Turn Off earlyoom"
+msgstr "Отключить earlyoom"
+
+msgid "Would be closed now"
+msgstr "Сейчас было бы закрыто"
+
+msgid "Close These First"
+msgstr "Закрывать в первую очередь"
+
+msgid "Never Close These"
+msgstr "Никогда не закрывать"
+
+msgid "Closed Recently"
+msgstr "Недавно закрытые"
+
+msgid "Close a Program When Memory Runs Out"
+msgstr "Закрывать программу при нехватке памяти"
+
+msgid "Keeps the computer from freezing. Unsaved work in the closed program is lost."
+msgstr "Не даёт компьютеру зависнуть. Несохранённые данные в закрытой программе теряются."
+
+msgid "When"
+msgstr "Когда"
+
+msgid "Both must be true. At half of these values the program is forced to close at once."
+msgstr "Должны выполняться оба условия. При половине этих значений программа сразу закрывается принудительно."
+
+msgid "Free memory is below (%)"
+msgstr "Свободной памяти меньше (%)"
+
+msgid "Free swap is below (%)"
+msgstr "Свободной подкачки меньше (%)"
+
+msgid "Which"
+msgstr "Какую"
+
+msgid "The one that frees the most memory; those to close first are preferred unless another uses far more. The desktop, system services and other users' programs are never closed."
+msgstr "Ту, что освободит больше всего памяти; сначала выбираются указанные для закрытия в первую очередь, если другая не занимает намного больше. Рабочий стол, системные службы и программы других пользователей никогда не закрываются."
+
+msgid "Gözcü closes a program when memory runs out"
+msgstr "Gözcü закроет программу при нехватке памяти"
+
+msgid "Gözcü no longer closes programs"
+msgstr "Gözcü больше не закрывает программы"
+
+msgid "Gözcü could not leave the Flatpak sandbox, so it cannot see other programs"
+msgstr "Gözcü не смог выйти из песочницы Flatpak и поэтому не видит другие программы"
+
+msgid "B"
+msgstr "Б"
+
+msgid "kB"
+msgstr "кБ"
+
+msgid "MB"
+msgstr "МБ"
+
+msgid "GB"
+msgstr "ГБ"
+
+msgid "TB"
+msgstr "ТБ"
+
+msgid "{}/s"
+msgstr "{}/с"

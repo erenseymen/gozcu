@@ -1,4 +1,4 @@
-use crate::i18n::{comma_decimal, percent_first, t, tf};
+use crate::i18n::{N_, comma_decimal, percent_format, t, tf};
 use gtk::glib;
 
 fn dec(v: f64, digits: usize) -> String {
@@ -9,21 +9,21 @@ fn dec(v: f64, digits: usize) -> String {
 /// Powers of 1000, as these units are defined and as the rest of GNOME counts.
 pub fn bytes(v: f64) -> String {
     let mut v = v.max(0.0);
-    for u in ["B", "kB", "MB", "GB"] {
+    for u in [N_("B"), N_("kB"), N_("MB"), N_("GB")] {
         if v < 999.5 {
-            return format!("{} {u}", dec(v, if u == "B" || v >= 99.95 { 0 } else { 1 }));
+            return format!("{} {}", dec(v, if u == "B" || v >= 99.95 { 0 } else { 1 }), t(u));
         }
         v /= 1000.0;
     }
-    format!("{} TB", dec(v, if v >= 99.95 { 0 } else { 1 }))
+    format!("{} {}", dec(v, if v >= 99.95 { 0 } else { 1 }), t("TB"))
 }
 
 pub fn rate(v: f64) -> String {
-    format!("{}/s", bytes(v))
+    tf("{}/s", &[&bytes(v)])
 }
 
 fn pct(s: String) -> String {
-    if percent_first() { format!("%{s}") } else { format!("{s}%") }
+    percent_format().replace("{}", &s)
 }
 
 pub fn percent(v: f32) -> String {
