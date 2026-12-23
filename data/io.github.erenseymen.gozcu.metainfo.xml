@@ -21,8 +21,20 @@
     <p xml:lang="ru">Gözcü показывает, чем занят компьютер, понятно сообщает о неполадках и позволяет вернуться на несколько минут назад, чтобы найти причину.</p>
   </description>
   <launchable type="desktop-id">io.github.erenseymen.gozcu.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Overview, looking back two and a half minutes</caption>
+      <image>https://raw.githubusercontent.com/erenseymen/gozcu/v0.1.0/data/screenshots/overview.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>CPU usage of every core</caption>
+      <image>https://raw.githubusercontent.com/erenseymen/gozcu/v0.1.0/data/screenshots/cpu.png</image>
+    </screenshot>
+  </screenshots>
   <url type="homepage">https://github.com/erenseymen/gozcu</url>
+  <url type="bugtracker">https://github.com/erenseymen/gozcu/issues</url>
+  <url type="vcs-browser">https://github.com/erenseymen/gozcu</url>
   <developer id="io.github.erenseymen"><name>Eren Seymen</name></developer>
   <content_rating type="oars-1.1"/>
-  <releases><release version="0.1.0" date="2026-12-22"/></releases>
+  <releases><release version="0.1.0" date="2026-12-23"/></releases>
 </component>

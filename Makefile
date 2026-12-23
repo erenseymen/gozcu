@@ -32,7 +32,18 @@ flatpak:
 	flatpak/cargo-sources.py > flatpak/cargo-sources.json
 	cd flatpak && flatpak-builder --system --install --force-clean --disable-rofiles-fuse build-dir $(ID).yml
 
+# The tarball for a GitHub release, made of what "make flatpak" has built: that binary fits the GNOME runtime.
+VERSION = $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+DIST = gozcu-$(VERSION)-linux-$(shell uname -m)
+dist:
+	rm -rf target/$(DIST)
+	mkdir -p target/$(DIST)
+	cd flatpak/build-dir/files && cp -a --parents bin/gozcu libexec/gozcu-host share/applications share/metainfo \
+	  share/icons/hicolor/*/apps/$(ID)*.svg $(CURDIR)/target/$(DIST)
+	cp LICENSE target/$(DIST)
+	tar -C target --owner=0 --group=0 --numeric-owner --sort=name -czf target/$(DIST).tar.gz $(DIST)
+
 test:
 	cargo test
 
-.PHONY: build flatpak install uninstall test
+.PHONY: build flatpak dist install uninstall test

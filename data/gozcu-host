@@ -2,7 +2,9 @@
 # Runs Gözcü outside the Flatpak sandbox, which hides other processes. The libraries come from the
 # runtime it was built for, through that runtime's own loader, so the system needs none of them.
 id=io.github.erenseymen.gozcu
-app=$(dirname "$(dirname "$(readlink -f "$0")")")
+# A package that downloads the release (FlatPark) links bin/ and libexec/ into extra/. The metadata is
+# next to the links, so follow the folders but not the link itself.
+app=$(cd -P "$(dirname "$0")/.." && pwd) || exit 1
 runtime=$(sed -n 's/^runtime=//p' "$app/../metadata" | head -n 1)
 root=$(flatpak info --show-location "runtime/$runtime")/files || exit 1
 arch=$(uname -m)

@@ -4,6 +4,8 @@
 
 A process manager and system monitor for GNOME, written in Rust with GTK 4 and libadwaita. The interface is available in English, Turkish, German, French, Spanish, Brazilian Portuguese and Russian. *Gözcü* is Turkish for "lookout".
 
+![Overview, looking back two and a half minutes](data/screenshots/overview.png)
+
 ## What makes it different?
 
 - **It goes back in time.** Click a chart in the Overview to see which apps were using the most CPU and memory at that moment, and the integrated and dedicated GPU separately. This is where you find out why the fan spun up a minute ago. Charts cover the last 10 minutes.

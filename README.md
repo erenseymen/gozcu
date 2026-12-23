@@ -4,6 +4,8 @@
 
 GNOME için süreç yöneticisi ve sistem monitörü. Rust, GTK 4 ve libadwaita ile yazıldı; arayüz Türkçe, İngilizce, Almanca, Fransızca, İspanyolca, Brezilya Portekizcesi ve Rusça.
 
+![Genel Bakış, iki buçuk dakika öncesi](data/screenshots/overview.png)
+
 ## Farkı ne?
 
 - **Zamanda geri gider.** Genel Bakış'taki bir grafiğe tıklayın: o anda işlemciyi ve belleği en çok hangi uygulamaların kullandığını, tümleşik ve harici GPU için de ayrı ayrı görürsünüz. "Fan az önce neden coştu?" sorusunun cevabı burada. Grafikler son 10 dakikayı gösterir.
