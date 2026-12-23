@@ -26,6 +26,8 @@ pub struct Proc {
     pub write: Option<f64>,
     pub gpu: f32,
     pub vram: u64,
+    /// The same for each GPU it uses: index into `Snapshot::gpus`, percent, bytes.
+    pub gpus: Vec<(usize, f32, u64)>,
     pub kernel: bool,
 }
 
@@ -92,7 +94,7 @@ fn cgroup_of(pid: u32) -> Arc<str> {
 }
 
 /// The kernel truncates comm to 15 bytes; recover the full name from argv[0] or the executable.
-fn full_name(comm: &str, cmd: &str, exe: &str) -> String {
+pub fn full_name(comm: &str, cmd: &str, exe: &str) -> String {
     if comm.len() >= 15 {
         let argv0 = cmd.split('\0').next().unwrap_or("");
         for c in [exe, argv0] {
@@ -242,6 +244,7 @@ impl ProcReader {
             write: wr,
             gpu: 0.0,
             vram: 0,
+            gpus: vec![],
             kernel,
         })
     }

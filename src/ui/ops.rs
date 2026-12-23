@@ -338,6 +338,7 @@ mod tests {
             write: None,
             gpu: 0.0,
             vram: 0,
+            gpus: vec![],
             kernel: false,
         }
     }

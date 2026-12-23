@@ -603,3 +603,111 @@ msgstr "Sabit"
 
 msgid "Menu of the selected row"
 msgstr "Seçili satırın menüsü"
+
+msgid "Integrated GPU"
+msgstr "Tümleşik GPU"
+
+msgid "Dedicated GPU"
+msgstr "Harici GPU"
+
+msgid "Not used by any program"
+msgstr "Hiçbir program kullanmıyor"
+
+msgid "Not recorded"
+msgstr "Kaydedilmedi"
+
+msgid "Memory Guard"
+msgstr "Bellek Koruması"
+
+msgid "A {} tab"
+msgstr "{} sekmesi"
+
+msgid "Gözcü found no program it could close"
+msgstr "Gözcü kapatabileceği bir program bulamadı"
+
+msgid "Closed to free memory: {}"
+msgstr "Bellek açmak için kapatıldı: {}"
+
+msgid "It was using {}. Memory was about to run out."
+msgstr "{} kullanıyordu. Bellek tükenmek üzereydi."
+
+msgid "Nothing suitable is running"
+msgstr "Uygun bir program çalışmıyor"
+
+msgid "{} on this computer. Free now: {}"
+msgstr "Bu bilgisayarda {}. Şu an boş: {}"
+
+msgid "This computer has no swap"
+msgstr "Bu bilgisayarda takas alanı yok"
+
+msgid "Swap is not taken into account"
+msgstr "Takas alanı hesaba katılmıyor"
+
+msgid "None"
+msgstr "Yok"
+
+msgid "Remove from the List"
+msgstr "Listeden Çıkar"
+
+msgid "Add a Program…"
+msgstr "Program Ekle…"
+
+msgid "Add a Program"
+msgstr "Program Ekle"
+
+msgid "Search or type a name"
+msgstr "Arayın veya bir ad yazın"
+
+msgid "Not running now"
+msgstr "Şu an çalışmıyor"
+
+msgid "earlyoom is also on"
+msgstr "earlyoom da açık"
+
+msgid "It does the same job. With both on, two programs could be closed where one is enough."
+msgstr "Aynı işi yapıyor. İkisi birden açıkken, bir program yeterken iki program kapanabilir."
+
+msgid "Turn Off earlyoom"
+msgstr "earlyoom’u Kapat"
+
+msgid "Would be closed now"
+msgstr "Şu an kapatılacak olan"
+
+msgid "Close These First"
+msgstr "Önce Bunları Kapat"
+
+msgid "Never Close These"
+msgstr "Bunları Asla Kapatma"
+
+msgid "Closed Recently"
+msgstr "Son Kapatılanlar"
+
+msgid "Close a Program When Memory Runs Out"
+msgstr "Bellek Tükenince Program Kapat"
+
+msgid "Keeps the computer from freezing. Unsaved work in the closed program is lost."
+msgstr "Bilgisayarın donmasını önler. Kapatılan programda kaydedilmemiş işler kaybolur."
+
+msgid "When"
+msgstr "Ne Zaman"
+
+msgid "Both must be true. At half of these values the program is forced to close at once."
+msgstr "İkisi birden sağlanmalı. Bu değerlerin yarısına inilirse program beklenmeden zorla kapatılır."
+
+msgid "Free memory is below (%)"
+msgstr "Boş bellek şunun altındaysa (%)"
+
+msgid "Free swap is below (%)"
+msgstr "Boş takas alanı şunun altındaysa (%)"
+
+msgid "Which"
+msgstr "Hangisi"
+
+msgid "The one that frees the most memory; those to close first are preferred unless another uses far more. The desktop, system services and other users' programs are never closed."
+msgstr "En çok bellek açacak olan; başka biri çok daha fazla kullanmıyorsa “Önce Bunları Kapat” listesindekiler seçilir. Masaüstü, sistem hizmetleri ve başka kullanıcıların programları asla kapatılmaz."
+
+msgid "Gözcü closes a program when memory runs out"
+msgstr "Gözcü, bellek tükenince bir program kapatacak"
+
+msgid "Gözcü no longer closes programs"
+msgstr "Gözcü artık program kapatmıyor"

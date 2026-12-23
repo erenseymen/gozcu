@@ -10,6 +10,8 @@ pub struct Gpu {
     pub pci: String,
     pub name: String,
     pub vendor: &'static str,
+    /// Part of the processor rather than a card of its own.
+    pub integrated: bool,
     /// Powered down by runtime PM. Reading it would wake it up, so we do not.
     pub asleep: bool,
     pub usage: f32,
@@ -25,6 +27,7 @@ struct Card {
     pci: String,
     vendor: &'static str,
     name: String,
+    integrated: bool,
     dev: PathBuf,
     drm: PathBuf,
     hwmon: Option<PathBuf>,
@@ -99,6 +102,29 @@ fn pci_name(vendor: &str, device: &str) -> Option<String> {
     })
 }
 
+/// Processors have their GPU on bus 0, except for newer AMD ones. Those are told apart by the load of
+/// dedicated video memory, which amdgpu reports only for cards that have it.
+fn is_integrated(vendor: &str, pci: &str, has: impl Fn(&str) -> bool) -> bool {
+    match vendor {
+        "NVIDIA" => false,
+        "AMD" if has("gpu_busy_percent") => !has("mem_busy_percent"),
+        _ => pci.split(':').nth(1) == Some("00"),
+    }
+}
+
+/// An NVIDIA card's share of each process: PID, percent, bytes.
+fn credit(card: usize, per: &[(u32, f32, u64)], procs: &mut [Proc]) {
+    let idx: HashMap<u32, usize> = procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
+    for (pid, util, mem) in per {
+        if let Some(p) = idx.get(pid).map(|i| &mut procs[*i]) {
+            p.gpu = p.gpu.max(*util);
+            p.vram += mem;
+            p.gpus.retain(|g| g.0 != card);
+            p.gpus.push((card, *util, *mem));
+        }
+    }
+}
+
 fn find_cards() -> Vec<Card> {
     let mut out = Vec::new();
     for e in std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten() {
@@ -115,8 +141,10 @@ fn find_cards() -> Vec<Card> {
             "10de" => "NVIDIA",
             _ => continue,
         };
+        let pci = dev.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
         out.push(Card {
-            pci: dev.file_name().unwrap_or_default().to_string_lossy().to_lowercase(),
+            integrated: is_integrated(vendor, &pci, |f| dev.join(f).exists()),
+            pci,
             vendor,
             name: format!("{vendor} {}", pci_name(&v, &d).unwrap_or_else(|| "GPU".into())),
             hwmon: std::fs::read_dir(dev.join("hwmon")).ok().and_then(|mut h| Some(h.next()?.ok()?.path())),
@@ -156,7 +184,13 @@ impl GpuReader {
         let mut out = Vec::new();
         for i in 0..self.cards.len() {
             let c = &self.cards[i];
-            let mut g = Gpu { pci: c.pci.clone(), name: c.name.clone(), vendor: c.vendor, ..Default::default() };
+            let mut g = Gpu {
+                pci: c.pci.clone(),
+                name: c.name.clone(),
+                vendor: c.vendor,
+                integrated: c.integrated,
+                ..Default::default()
+            };
             g.asleep = read(c.dev.join("power/runtime_status")).as_deref() == Some("suspended");
             if g.asleep {
                 out.push(g);
@@ -168,7 +202,8 @@ impl GpuReader {
                     let last = self.nv_last.get(&c.pci);
                     // With a client attached it stays powered anyway; just save our own time.
                     let every = if last.is_some_and(|l| l.1.is_empty()) { 30 } else { self.idle_every };
-                    if let (Some((last, _)), true) = (last, round % every != 0) {
+                    if let (Some((last, per)), true) = (last, round % every != 0) {
+                        credit(i, per, procs);
                         out.push(last.clone());
                         continue;
                     }
@@ -180,13 +215,7 @@ impl GpuReader {
                 let pci = c.pci.clone();
                 if let Some((n, per)) = self.nvml.as_mut().and_then(|n| n.read(&pci, &g)) {
                     self.nv_idle = if n.usage < 1.0 && per.iter().all(|p| p.1 == 0.0) { self.nv_idle + 1 } else { 0 };
-                    let idx: HashMap<u32, usize> = procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
-                    for (pid, util, mem) in &per {
-                        if let Some(p) = idx.get(pid).map(|i| &mut procs[*i]) {
-                            p.gpu = p.gpu.max(*util);
-                            p.vram += mem;
-                        }
-                    }
+                    credit(i, &per, procs);
                     g = n.clone();
                     if self.nv_idle > 15 && per.is_empty() {
                         // We are the only one left; an open handle would keep it powered.
@@ -253,6 +282,13 @@ impl GpuReader {
                     continue;
                 }
                 p.vram += c.mem;
+                let card = self.cards.iter().position(|x| x.pci == c.pdev);
+                if let Some(i) = card {
+                    match p.gpus.iter_mut().find(|g| g.0 == i) {
+                        Some(g) => g.2 += c.mem,
+                        None => p.gpus.push((i, 0.0, c.mem)),
+                    }
+                }
                 for (e, ns) in c.engines {
                     let k = (c.pdev.clone(), c.id.clone(), e);
                     let old = self.busy.get(&k).copied().unwrap_or(ns);
@@ -265,6 +301,10 @@ impl GpuReader {
                 }
             }
             p.gpu = engines.values().copied().fold(0.0, f32::max).min(100.0);
+            for g in &mut p.gpus {
+                let pci = &self.cards[g.0].pci;
+                g.1 = engines.iter().filter(|(k, _)| k.0 == *pci).map(|(_, v)| *v).fold(0.0, f32::max).min(100.0);
+            }
         }
         self.busy = busy;
         cards
@@ -433,6 +473,24 @@ mod tests {
         assert_eq!(c.mem, (2 << 20) + 4096);
         assert_eq!((c.engines["render"], c.engines["video"]), (5000, 400));
         assert!(parse_fdinfo("pos: 0\nflags: 1").is_none());
+    }
+
+    #[test]
+    fn integrated_or_dedicated() {
+        let amd = |files: &'static [&str]| move |f: &str| files.contains(&f);
+        assert!(is_integrated("Intel", "0000:00:02.0", |_| false));
+        assert!(!is_integrated("Intel", "0000:03:00.0", |_| false));
+        assert!(!is_integrated("NVIDIA", "0000:01:00.0", |_| false));
+        assert!(is_integrated("AMD", "0000:06:00.0", amd(&["gpu_busy_percent"])));
+        assert!(!is_integrated("AMD", "0000:03:00.0", amd(&["gpu_busy_percent", "mem_busy_percent"])));
+    }
+
+    #[test]
+    fn credits_each_card_separately() {
+        let mut p = [Proc { pid: 7, gpu: 20.0, vram: 5, gpus: vec![(0, 20.0, 5)], ..Default::default() }];
+        credit(1, &[(7, 60.0, 100), (8, 1.0, 1)], &mut p);
+        assert_eq!((p[0].gpu, p[0].vram), (60.0, 105));
+        assert_eq!(p[0].gpus, [(0, 20.0, 5), (1, 60.0, 100)]);
     }
 
     /// Passes trivially on machines without an NVIDIA GPU.

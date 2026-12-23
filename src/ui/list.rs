@@ -944,6 +944,7 @@ mod tests {
             write: None,
             gpu: 0.0,
             vram: 0,
+            gpus: vec![],
             kernel: false,
         };
         for q in ["tv remote", "remote  tv", "tv-remote", "python eren 42"] {

@@ -263,6 +263,8 @@ pub struct Moment {
     pub t: f64,
     pub cpu: Vec<(Rc<str>, Key, f32)>,
     pub mem: Vec<(Rc<str>, Key, u64)>,
+    /// For each GPU by PCI address: percent and bytes.
+    pub gpus: Vec<(Rc<str>, Vec<(Rc<str>, Key, (f64, u64))>)>,
 }
 
 #[derive(Clone, Default)]
@@ -275,14 +277,14 @@ pub struct History {
 }
 
 /// Raise whenever `Packed` changes: a daemon started before an update may still be running.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 type Ranking<T> = Vec<(String, String, T)>;
 /// Format, now, series, moments, hogs.
 type Packed = (
     u32,
     f64,
     Vec<(String, Vec<(f64, f64)>)>,
-    Vec<(f64, Ranking<f64>, Ranking<u64>)>,
+    Vec<(f64, Ranking<f64>, Ranking<u64>, Vec<(String, Ranking<(f64, u64)>)>)>,
     Vec<(u32, u64, f64)>,
 );
 
@@ -300,7 +302,13 @@ impl History {
             FORMAT,
             self.now,
             self.series.iter().map(|(k, q)| (k.clone(), q.iter().map(|p| (p.0, p.1 as f64)).collect())).collect(),
-            self.moments.iter().map(|m| (m.t, pack(&m.cpu, |v| *v as f64), pack(&m.mem, |v| *v))).collect(),
+            self.moments
+                .iter()
+                .map(|m| {
+                    let gpus = m.gpus.iter().map(|(pci, g)| (pci.to_string(), pack(g, |v| *v))).collect();
+                    (m.t, pack(&m.cpu, |v| *v as f64), pack(&m.mem, |v| *v), gpus)
+                })
+                .collect(),
             self.hogs
                 .iter()
                 .filter_map(|(k, secs)| match k {
@@ -327,7 +335,12 @@ impl History {
             series: series.into_iter().map(|(k, q)| (k, q.into_iter().map(|p| (p.0, p.1 as f32)).collect())).collect(),
             moments: moments
                 .into_iter()
-                .map(|(t, c, m)| Moment { t, cpu: unpack(c, |v| v as f32), mem: unpack(m, |v| v) })
+                .map(|(t, c, m, g)| Moment {
+                    t,
+                    cpu: unpack(c, |v| v as f32),
+                    mem: unpack(m, |v| v),
+                    gpus: g.into_iter().map(|(pci, g)| (pci.into(), unpack(g, |v| v))).collect(),
+                })
                 .collect(),
             hogs: hogs.into_iter().map(|(pid, start, secs)| (Key::Proc(pid, start), secs)).collect(),
         })
@@ -408,7 +421,8 @@ impl History {
         let cpu = c.iter().take(5).map(|g| (g.name.clone(), g.key.clone(), g.usage.cpu)).collect();
         c.sort_by(|a, b| b.usage.mem.cmp(&a.usage.mem));
         let mem = c.iter().take(5).map(|g| (g.name.clone(), g.key.clone(), g.usage.mem)).collect();
-        self.moments.push_back(Moment { t: self.now, cpu, mem });
+        let gpus = s.gpus.iter().enumerate().map(|(i, gpu)| (gpu.pci.as_str().into(), top_of_gpu(i, s, groups))).collect();
+        self.moments.push_back(Moment { t: self.now, cpu, mem, gpus });
         while self.moments.front().is_some_and(|m| m.t < cutoff) {
             self.moments.pop_front();
         }
@@ -421,6 +435,23 @@ impl History {
         }
         self.hogs = hogs;
     }
+}
+
+/// Who uses one GPU the most; those that only hold memory on it come last.
+fn top_of_gpu(gpu: usize, s: &Snapshot, groups: &[Group]) -> Vec<(Rc<str>, Key, (f64, u64))> {
+    let mut v: Vec<_> = groups
+        .iter()
+        .filter_map(|g| {
+            let mine = g.procs.iter().filter_map(|&i| s.procs[i].gpus.iter().find(|x| x.0 == gpu));
+            let (pct, mem) = mine.fold((0.0, 0), |a, x| (a.0 + x.1 as f64, a.1 + x.2));
+            (pct > 0.0 || mem > 0).then(|| (g.name.clone(), g.key.clone(), (pct.min(100.0), mem)))
+        })
+        .collect();
+    // To the tenth that is shown, so that noise does not decide the order.
+    let rank = |x: &(f64, u64)| ((x.0 * 10.0).round() as u64, x.1);
+    v.sort_by_key(|x| std::cmp::Reverse(rank(&x.2)));
+    v.truncate(5);
+    v
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -597,12 +628,14 @@ mod tests {
             t: 7.5,
             cpu: vec![("Ağ".into(), k("app:a"), 3.5)],
             mem: vec![("B".into(), k("sys:b"), u64::MAX)],
+            gpus: vec![("0000:00:02.0".into(), vec![("C".into(), k("app:c"), (1.5, 9))])],
         });
         h.hogs.insert(Key::Proc(4, 9), 61.0);
         let b = h.to_bytes().to_vec();
         let g = History::from_bytes(b.clone()).unwrap();
         assert_eq!((g.now, &g.series, &g.hogs), (h.now, &h.series, &h.hogs));
         assert_eq!((&g.moments[0].cpu, &g.moments[0].mem), (&h.moments[0].cpu, &h.moments[0].mem));
+        assert_eq!(g.moments[0].gpus, h.moments[0].gpus);
         assert!(History::from_bytes(vec![]).is_none());
         assert!(History::from_bytes(b[..b.len() / 2].to_vec()).is_none());
         assert!(History::from_bytes((FORMAT + 1, 0.0).to_variant().data().to_vec()).is_none());

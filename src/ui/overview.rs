@@ -1,6 +1,6 @@
 use super::chart::{Chart, Hue, Line, Scale, line};
 use super::{Ctx, Page};
-use crate::collect::Snapshot;
+use crate::collect::{Snapshot, gpu::Gpu};
 use crate::fmt;
 use crate::i18n::{t, tf};
 use crate::model::{self, Key, Severity};
@@ -8,12 +8,14 @@ use adw::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+type Text = Box<dyn Fn(&Snapshot) -> Option<(String, String)>>;
+
 struct Card {
     chart: Chart,
     value: gtk::Label,
     sub: gtk::Label,
     widget: gtk::Box,
-    text: fn(&Snapshot) -> Option<(String, String)>,
+    text: Text,
 }
 
 struct TopRow {
@@ -26,7 +28,16 @@ struct TopRow {
 struct TopList {
     list: gtk::ListBox,
     rows: Vec<TopRow>,
+    /// Shown when there is nothing to list.
+    empty: gtk::Label,
     keys: Rc<RefCell<Vec<Key>>>,
+}
+
+/// What the overview shows about one GPU.
+struct GpuPane {
+    pci: String,
+    card: Card,
+    top: TopList,
 }
 
 pub struct Overview {
@@ -35,13 +46,22 @@ pub struct Overview {
     shown: RefCell<Vec<String>>,
     targets: Rc<RefCell<Vec<Option<Key>>>>,
     cards: Vec<Card>,
+    gpus: RefCell<Vec<GpuPane>>,
+    card_flow: gtk::FlowBox,
+    top_flow: gtk::FlowBox,
     when: gtk::Label,
     live: gtk::Button,
     cpu: TopList,
     mem: TopList,
 }
 
-fn card(ctx: &Rc<Ctx>, title: &str, lines: Vec<Line>, scale: Scale, text: fn(&Snapshot) -> Option<(String, String)>) -> Card {
+fn card(
+    ctx: &Rc<Ctx>,
+    title: &str,
+    lines: Vec<Line>,
+    scale: Scale,
+    text: impl Fn(&Snapshot) -> Option<(String, String)> + 'static,
+) -> Card {
     let widget = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(8)
@@ -67,7 +87,8 @@ fn card(ctx: &Rc<Ctx>, title: &str, lines: Vec<Line>, scale: Scale, text: fn(&Sn
         foot.append(&chart.legend());
     }
     widget.append(&foot);
-    Card { chart, value, sub, widget, text }
+    widget.set_width_request(280);
+    Card { chart, value, sub, widget, text: Box::new(text) }
 }
 
 fn top_list(ctx: &Rc<Ctx>, class: &str) -> TopList {
@@ -100,6 +121,11 @@ fn top_list(ctx: &Rc<Ctx>, class: &str) -> TopList {
             TopRow { row, name, value, bar }
         })
         .collect();
+    let empty = gtk::Label::builder().css_classes(["dim-label"]).margin_top(18).margin_bottom(18).wrap(true).build();
+    let row = gtk::ListBoxRow::builder().child(&empty).activatable(false).focusable(false).build();
+    empty.bind_property("visible", &row, "visible").sync_create().build();
+    empty.set_visible(false);
+    list.append(&row);
     let keys: Rc<RefCell<Vec<Key>>> = Default::default();
     let (k, c) = (keys.clone(), Rc::downgrade(ctx));
     list.connect_row_activated(move |_, r| {
@@ -108,7 +134,7 @@ fn top_list(ctx: &Rc<Ctx>, class: &str) -> TopList {
             c.reveal(&key);
         }
     });
-    TopList { list, rows, keys }
+    TopList { list, rows, empty, keys }
 }
 
 impl TopList {
@@ -122,8 +148,50 @@ impl TopList {
                 r.bar.set_fraction(f.clamp(0.0, 1.0));
             }
         }
+        self.empty.set_visible(items.is_empty());
         *self.keys.borrow_mut() = items.into_iter().map(|i| i.1).collect();
     }
+}
+
+fn two_columns() -> gtk::FlowBox {
+    gtk::FlowBox::builder()
+        .homogeneous(true)
+        .min_children_per_line(1)
+        .max_children_per_line(2)
+        .column_spacing(12)
+        .row_spacing(12)
+        .selection_mode(gtk::SelectionMode::None)
+        .build()
+}
+
+fn put(flow: &gtk::FlowBox, w: &gtk::Box) {
+    flow.append(w);
+    if let Some(p) = w.parent() {
+        p.set_focusable(false);
+    }
+}
+
+fn titled(title: &str, l: &TopList) -> gtk::Box {
+    let b = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).width_request(280).build();
+    b.append(&gtk::Label::builder().label(title).css_classes(["heading"]).xalign(0.0).build());
+    b.append(&l.list);
+    b
+}
+
+fn gpu_title(g: &Gpu) -> String {
+    if g.integrated { t("Integrated GPU") } else { t("Dedicated GPU") }
+}
+
+fn gpu_card(ctx: &Rc<Ctx>, g: &Gpu) -> Card {
+    let pci = g.pci.clone();
+    card(ctx, &gpu_title(g), vec![line(format!("gpu.{pci}"), Hue::Green, t("GPU"))], Scale::Percent, move |s| {
+        let g = s.gpus.iter().find(|g| g.pci == pci)?;
+        if g.asleep {
+            return Some((t("Asleep"), g.name.clone()));
+        }
+        let temp = g.temp.map(|v| format!("{} · ", fmt::temp(v))).unwrap_or_default();
+        Some((fmt::percent(g.usage), format!("{temp}{}", g.name)))
+    })
 }
 
 pub fn new(ctx: &Rc<Ctx>) -> Rc<dyn Page> {
@@ -169,20 +237,9 @@ pub fn new(ctx: &Rc<Ctx>) -> Rc<dyn Page> {
             },
         ),
     ];
-    let flow = gtk::FlowBox::builder()
-        .homogeneous(true)
-        .min_children_per_line(1)
-        .max_children_per_line(2)
-        .column_spacing(12)
-        .row_spacing(12)
-        .selection_mode(gtk::SelectionMode::None)
-        .build();
+    let flow = two_columns();
     for c in &cards {
-        c.widget.set_width_request(280);
-        flow.append(&c.widget);
-        if let Some(p) = c.widget.parent() {
-            p.set_focusable(false);
-        }
+        put(&flow, &c.widget);
     }
     body.append(&flow);
 
@@ -202,23 +259,9 @@ pub fn new(ctx: &Rc<Ctx>) -> Rc<dyn Page> {
     });
 
     let (cpu, mem) = (top_list(ctx, "bar-cpu"), top_list(ctx, "bar-mem"));
-    let tops = gtk::FlowBox::builder()
-        .homogeneous(true)
-        .min_children_per_line(1)
-        .max_children_per_line(2)
-        .column_spacing(12)
-        .row_spacing(12)
-        .selection_mode(gtk::SelectionMode::None)
-        .build();
+    let tops = two_columns();
     for (n, l) in [(t("CPU"), &cpu), (t("Memory"), &mem)] {
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        b.append(&gtk::Label::builder().label(n).css_classes(["heading"]).xalign(0.0).build());
-        b.append(&l.list);
-        b.set_width_request(280);
-        tops.append(&b);
-        if let Some(p) = b.parent() {
-            p.set_focusable(false);
-        }
+        put(&tops, &titled(&n, l));
     }
     body.append(&tops);
 
@@ -238,7 +281,20 @@ pub fn new(ctx: &Rc<Ctx>) -> Rc<dyn Page> {
         }
     });
 
-    let o = Rc::new(Overview { root, findings, shown: Default::default(), targets, cards, when, live, cpu, mem });
+    let o = Rc::new(Overview {
+        root,
+        findings,
+        shown: Default::default(),
+        targets,
+        cards,
+        gpus: Default::default(),
+        card_flow: flow,
+        top_flow: tops,
+        when,
+        live,
+        cpu,
+        mem,
+    });
     let (weak, c) = (Rc::downgrade(&o), Rc::downgrade(ctx));
     ctx.on_cursor.borrow_mut().push(Box::new(move || {
         if let (Some(o), Some(c)) = (weak.upgrade(), c.upgrade()) {
@@ -249,6 +305,30 @@ pub fn new(ctx: &Rc<Ctx>) -> Rc<dyn Page> {
 }
 
 impl Overview {
+    /// GPUs are known only once the first sample is in, and an external one can come and go.
+    fn sync_gpus(&self, ctx: &Rc<Ctx>, s: &Snapshot) {
+        let mut have = self.gpus.borrow_mut();
+        if have.iter().map(|p| &p.pci).eq(s.gpus.iter().map(|g| &g.pci)) {
+            return;
+        }
+        // The cards of the CPU, memory and so on come first and stay.
+        for (flow, keep) in [(&self.card_flow, self.cards.len()), (&self.top_flow, 2)] {
+            while let Some(c) = flow.child_at_index(keep as i32) {
+                flow.remove(&c);
+            }
+        }
+        *have = s
+            .gpus
+            .iter()
+            .map(|g| {
+                let (card, top) = (gpu_card(ctx, g), top_list(ctx, "bar-gpu"));
+                put(&self.card_flow, &card.widget);
+                put(&self.top_flow, &titled(&gpu_title(g), &top));
+                GpuPane { pci: g.pci.clone(), card, top }
+            })
+            .collect();
+    }
+
     fn moment(&self, ctx: &Rc<Ctx>) {
         let h = ctx.hist.borrow();
         let Some(m) = (match ctx.cursor.get() {
@@ -267,6 +347,14 @@ impl Overview {
         self.cpu.fill(m.cpu.iter().map(|(n, k, v)| (n.clone(), k.clone(), fmt::percent1(*v), *v as f64 / 100.0)));
         let total = ctx.snap.borrow().mem.total.max(1) as f64;
         self.mem.fill(m.mem.iter().map(|(n, k, v)| (n.clone(), k.clone(), fmt::bytes(*v as f64), *v as f64 / total)));
+        for p in self.gpus.borrow().iter() {
+            let users = m.gpus.iter().find(|g| *g.0 == *p.pci).map(|g| &g.1);
+            p.top.empty.set_label(&if users.is_some() { t("Not used by any program") } else { t("Not recorded") });
+            p.top.fill(users.into_iter().flatten().map(|(n, k, (pct, mem))| {
+                let text = format!("{} · {}", fmt::percent1(*pct as f32), fmt::bytes(*mem as f64));
+                (n.clone(), k.clone(), text, pct / 100.0)
+            }));
+        }
     }
 
     fn findings(&self, ctx: &Rc<Ctx>) {
@@ -320,12 +408,15 @@ impl Page for Overview {
     }
     fn update(&self, ctx: &Rc<Ctx>) {
         let snap = ctx.snap.borrow().clone();
-        for c in &self.cards {
+        self.sync_gpus(ctx, &snap);
+        let gpus = self.gpus.borrow();
+        for c in self.cards.iter().chain(gpus.iter().map(|p| &p.card)) {
             c.chart.update();
             let (v, s) = (c.text)(&snap).unwrap_or_else(|| ("—".into(), t("Not connected")));
             c.value.set_label(&v);
             c.sub.set_label(&s);
         }
+        drop(gpus);
         self.findings(ctx);
         self.moment(ctx);
     }
