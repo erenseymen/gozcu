@@ -5,7 +5,8 @@ After=graphical-session.target
 
 [Service]
 ExecStart=gozcu --daemon
-Restart=on-failure
+# Also after a SIGTERM from outside, which counts as a clean exit.
+Restart=always
 
 [Install]
 WantedBy=graphical-session.target

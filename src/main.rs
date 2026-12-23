@@ -2,6 +2,7 @@ mod actions;
 mod collect;
 mod daemon;
 mod fmt;
+mod guard;
 mod i18n;
 mod model;
 mod tray;
@@ -17,6 +18,7 @@ fn main() -> glib::ExitCode {
     glib::set_application_name(&i18n::t("Gözcü"));
     match std::env::args().nth(1).as_deref() {
         Some("--daemon") => return daemon::run(),
+        Some("--guard") => return guard::run(),
         Some("--tray") => return tray::run(),
         _ => {}
     }

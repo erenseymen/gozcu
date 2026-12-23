@@ -1,6 +1,7 @@
 pub mod chart;
 mod details;
 mod devices;
+mod guard;
 mod keys;
 mod list;
 mod ops;
@@ -358,6 +359,7 @@ pub fn build(app: &adw::Application) {
     menu.append_submenu(Some(&t("Update Speed")), &speed);
     menu.append(Some(&t("Keep Recording in the Background")), Some("win.background"));
     menu.append(Some(&t("Tray Icon and Graph on the Screen")), Some("win.tray"));
+    menu.append(Some(&t("Memory Guard")), Some("win.guard-settings"));
     let m2 = gio::Menu::new();
     m2.append(Some(&t("Keyboard Shortcuts")), Some("win.shortcuts"));
     m2.append(Some(&t("About Gözcü")), Some("win.about"));
@@ -497,6 +499,10 @@ pub fn build(app: &adw::Application) {
         t("The tray icon has more options for the graph"),
         t("The tray icon and the graph are gone"),
     ]);
+    service_action(&ctx, &win, "guard", crate::guard::UNIT, [
+        t("Gözcü closes a program when memory runs out"),
+        t("Gözcü no longer closes programs"),
+    ]);
     let weak = Rc::downgrade(&w);
     let show_state = move || {
         let Some(w) = weak.upgrade() else { return };
@@ -521,6 +527,8 @@ pub fn build(app: &adw::Application) {
     simple(&win, "about", about);
     let c = ctx.clone();
     simple(&win, "shortcuts", move |_| keys::dialog(&c));
+    let c = ctx.clone();
+    simple(&win, "guard-settings", move |_| guard::dialog(&c));
     for id in ["overview", "list"] {
         let weak = Rc::downgrade(&w);
         simple(&win, &format!("page-{id}"), move |_| {
@@ -635,10 +643,15 @@ fn debug_actions(w: &Rc<Window>, win: &adw::ApplicationWindow) {
     add("shot", Box::new(move |path| {
         let win = weak.upgrade().unwrap();
         let p = gtk::WidgetPaintable::new(Some(&win));
-        let s = gtk::Snapshot::new();
-        p.snapshot(&s, win.width() as f64, win.height() as f64);
-        let tex = win.renderer().unwrap().render_texture(s.to_node().unwrap(), None);
-        tex.save_to_png(path).unwrap();
+        let path = path.to_string();
+        // There is nothing to copy while the window is laying itself out, so try again in the next frame.
+        win.add_tick_callback(move |win, _| {
+            let s = gtk::Snapshot::new();
+            p.snapshot(&s, win.width() as f64, win.height() as f64);
+            let Some(node) = s.to_node() else { return glib::ControlFlow::Continue };
+            win.renderer().unwrap().render_texture(node, None).save_to_png(&path).unwrap();
+            glib::ControlFlow::Break
+        });
     }));
     let c = w.clone();
     add("page", Box::new(move |id| c.show(id)));

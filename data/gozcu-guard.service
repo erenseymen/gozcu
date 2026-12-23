@@ -1,0 +1,14 @@
+[Unit]
+Description=Gözcü memory guard
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=gozcu --guard
+# Also after a SIGTERM from outside, which counts as a clean exit.
+Restart=always
+# As unlikely a victim of the kernel as a user service may be.
+OOMScoreAdjust=100
+
+[Install]
+WantedBy=graphical-session.target

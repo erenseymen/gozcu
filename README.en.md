@@ -6,10 +6,11 @@ A process manager and system monitor for GNOME, written in Rust with GTK 4 and l
 
 ## What makes it different?
 
-- **It goes back in time.** Click a chart in the Overview to see which apps were using the most CPU and memory at that moment. This is where you find out why the fan spun up a minute ago. Charts cover the last 10 minutes.
+- **It goes back in time.** Click a chart in the Overview to see which apps were using the most CPU and memory at that moment, and the integrated and dedicated GPU separately. This is where you find out why the fan spun up a minute ago. Charts cover the last 10 minutes.
 - **It can record while closed (optional).** Turn on "Keep Recording in the Background" in the menu: the last 10 minutes are kept in memory even when the window is closed, ready when you open Gözcü. Nothing is written to disk.
 - **It can stay in sight (optional).** Turn on "Tray Icon and Graph on the Screen" in the menu: CPU, every GPU, memory, disk and network appear in a transparent graph on top of all windows, along with the names of the three programs using the most CPU. Drag it wherever you like, or use the tray menu to let clicks pass through to the window below.
 - **It tells you what is wrong.** High usage alone is not treated as a problem. Gözcü reads the kernel's pressure data (PSI), warns you when programs are actually waiting, and takes you to the app responsible.
+- **It keeps low memory from freezing the computer (optional).** Turn on "Memory Guard" in the menu: when free memory and swap fall below your limits, it closes the program that frees the most memory (in a browser, just one tab) and tells you. You choose what goes first and what is never touched. It replaces earlyoom.
 - **It reins in an app without closing it.** Set CPU and memory limits on an app (cgroups), or pause it entirely.
 - **It thinks in apps.** Processes are grouped by systemd unit, so a browser's 40 processes are a single row. Services and containers have their own views.
 - **It finds ports.** Type `:8080` in the search to find the process listening on that port.
@@ -27,7 +28,7 @@ make build
 make install      # into ~/.local; to remove: make uninstall
 ```
 
-If background recording or tray mode is on, run this after updating: `systemctl --user daemon-reload && systemctl --user try-restart gozcu.service gozcu-tray.service`
+If background recording, tray mode or Memory Guard is on, run this after updating: `systemctl --user daemon-reload && systemctl --user try-restart gozcu.service gozcu-tray.service gozcu-guard.service`
 
 Requires GTK 4.16+, libadwaita 1.7+, Rust 1.92+ and systemd.
 
@@ -39,6 +40,7 @@ Requires GTK 4.16+, libadwaita 1.7+, Rust 1.92+ and systemd.
 - The memory column excludes shared pages (RSS − shared).
 - CPU percentages are relative to the whole machine: on a processor with 12 threads, a process that fills one of them shows as 8%.
 - Background recording samples every 10 seconds and leaves out the NVIDIA GPU, because monitoring it could keep it from sleeping.
+- Memory Guard can only close your own programs and only runs while you are logged in; it cannot touch processes of root or of containers.
 - On GNOME, the tray icon needs the AppIndicator extension (preinstalled on Ubuntu). The on-screen graph uses XWayland, because Wayland does not let windows keep themselves on top.
 - There is no Flatpak package: the sandbox prevents seeing other processes.
 
@@ -52,6 +54,7 @@ Requires GTK 4.16+, libadwaita 1.7+, Rust 1.92+ and systemd.
 | `src/model.rs` | App matching, history, findings |
 | `src/actions.rs` | Signals, priority, limits, port search |
 | `src/daemon.rs` | Windowless recording (`gozcu --daemon`), serves history over a socket |
+| `src/guard.rs` | Closes a program when memory runs out (`gozcu --guard`) |
 | `src/tray/` | Tray icon and on-screen graph (`gozcu --tray`) |
 | `src/ui/` | User interface |
 
