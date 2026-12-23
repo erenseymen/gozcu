@@ -1,9 +1,10 @@
 //! Turns raw samples into applications, history and plain-language findings.
+use crate::apps::{self, Installed};
 use crate::collect::proc::{Owner, Proc, owner, unit_of};
 use crate::collect::{Snapshot, sys::SensorKind};
 use crate::fmt;
 use crate::i18n::{t, tf};
-use gtk::{gio, glib, prelude::*};
+use gtk::{gdk, gio, glib, prelude::*};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
@@ -82,6 +83,7 @@ struct App {
 }
 
 /// Maps control group names and executables to installed applications.
+#[derive(Default)]
 pub struct Resolver {
     apps: Vec<Rc<App>>,
     by_id: HashMap<String, Rc<App>>,
@@ -91,35 +93,27 @@ pub struct Resolver {
 
 impl Resolver {
     pub fn new() -> Self {
-        let mut r = Resolver { apps: vec![], by_id: HashMap::new(), by_exe: HashMap::new(), by_dir: HashMap::new() };
-        for a in gio::AppInfo::all() {
-            let Some(d) = a.downcast_ref::<gio_unix::DesktopAppInfo>() else { continue };
-            let Some(id) = a.id() else { continue };
-            let id = id.trim_end_matches(".desktop").to_string();
+        Self::from(&apps::installed())
+    }
+
+    pub fn from(installed: &[Installed]) -> Self {
+        let mut r = Resolver::default();
+        let theme = gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
+        for a in installed {
             let app = Rc::new(App {
-                name: a.display_name().as_str().into(),
-                icon: a.icon().unwrap_or_else(|| gio::ThemedIcon::new("application-x-executable").upcast()),
-                shortcut: a.commandline().is_some_and(|c| {
-                    let c = c.to_string_lossy();
-                    c.contains("--app-id=") || c.contains("--app=") || c.contains("://")
-                }),
-                exe: AppInfoExt::executable(&a)
-                    .and_then(glib::find_program_in_path)
-                    .and_then(|p| p.canonicalize().ok())
-                    .map(|p| p.to_string_lossy().into_owned()),
-                args: a.commandline().map_or(0, |c| {
-                    c.to_string_lossy().split_whitespace().skip(1).filter(|w| !w.starts_with('%')).count()
-                }),
-                id: id.clone(),
+                id: a.id.clone(),
+                shortcut: a.shortcut,
+                exe: a.exe.clone(),
+                args: a.args,
+                name: a.name.as_str().into(),
+                icon: a.icon(|n| theme.as_ref().is_some_and(|t| t.has_icon(n))),
             });
-            r.by_id.insert(id.to_lowercase(), app.clone());
-            if let Some(w) = d.startup_wm_class() {
+            r.by_id.insert(a.id.to_lowercase(), app.clone());
+            if let Some(w) = &a.wm_class {
                 r.by_id.entry(w.to_lowercase()).or_insert(app.clone());
             }
-            if !d.is_nodisplay() {
-                if let Some(exe) = AppInfoExt::executable(&a) {
-                    r.learn_exe(&exe, &app);
-                }
+            if let Some(exe) = &a.launcher {
+                r.learn_exe(exe.as_ref(), &app);
             }
             r.apps.push(app);
         }

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs Gözcü outside the Flatpak sandbox, which hides other processes. The libraries come from the
+# runtime it was built for, through that runtime's own loader, so the system needs none of them.
+id=io.github.erenseymen.gozcu
+app=$(dirname "$(dirname "$(readlink -f "$0")")")
+runtime=$(sed -n 's/^runtime=//p' "$app/../metadata" | head -n 1)
+root=$(flatpak info --show-location "runtime/$runtime")/files || exit 1
+arch=$(uname -m)
+for loader in "$root/lib64/ld-linux-x86-64.so.2" "$root/lib/$arch-linux-gnu/ld-linux-aarch64.so.1" \
+  "$root/lib/ld-linux-aarch64.so.1"; do
+  [ -x "$loader" ] && break
+done
+export GOZCU_DIR="$HOME/.var/app/$id"
+exec "$loader" --library-path "$root/lib/$arch-linux-gnu:$root/lib" "$app/bin/gozcu" "$@"

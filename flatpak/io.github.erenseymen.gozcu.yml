@@ -1,0 +1,41 @@
+app-id: io.github.erenseymen.gozcu
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: gozcu
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # The sandbox hides other processes. A part of Gözcü runs outside of it (see src/host.rs).
+  - --talk-name=org.freedesktop.Flatpak
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/gozcu/cargo
+
+# Flatpak cannot install systemd services; Gözcü writes them itself when they are turned on.
+cleanup:
+  - /share/systemd
+
+modules:
+  - name: gozcu
+    buildsystem: simple
+    build-commands:
+      - cargo --offline build --release --locked
+      - make install PREFIX=/app
+      - install -Dm755 data/gozcu-host /app/libexec/gozcu-host
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - target
+          - .git
+          - flatpak/build-dir
+          - flatpak/.flatpak-builder
+      - cargo-sources.json

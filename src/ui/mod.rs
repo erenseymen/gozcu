@@ -10,7 +10,8 @@ mod overview;
 use crate::collect::{self, Cmd, Snapshot};
 use crate::i18n::{t, tf};
 use crate::model::{self, Group, History, Key, Resolver};
-use crate::{APP_ID, actions, daemon, tray};
+use crate::service::Service;
+use crate::{APP_ID, apps, daemon, host};
 use adw::prelude::*;
 use chart::Chart;
 use gtk::{gdk, gio, glib};
@@ -85,7 +86,7 @@ pub struct Settings {
 
 impl Settings {
     pub fn load(file: &str) -> Self {
-        let path = glib::user_config_dir().join("gozcu").join(file);
+        let path = host::config_dir().join(file);
         let file = glib::KeyFile::new();
         let _ = file.load_from_file(&path, glib::KeyFileFlags::NONE);
         Settings { file: RefCell::new(file), path }
@@ -138,6 +139,7 @@ struct Window {
     /// Set while the display is frozen; `ctx` then holds the moment being shown.
     live: RefCell<Option<Live>>,
     resolver: RefCell<Rc<Resolver>>,
+    apps: RefCell<Vec<apps::Installed>>,
     stack: gtk::Stack,
     side: gtk::ListBox,
     pages: RefCell<HashMap<String, Rc<dyn Page>>>,
@@ -170,6 +172,20 @@ fn side_row(icon: &str, title: &str, spark: Option<Chart>, text: Box<dyn Fn(&Sna
 }
 
 impl Window {
+    /// In the background: from inside Flatpak it means asking the system outside.
+    fn learn_apps(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let got = gio::spawn_blocking(apps::installed).await;
+            let (Some(w), Ok(got)) = (weak.upgrade(), got) else { return };
+            if *w.apps.borrow() != got {
+                *w.resolver.borrow_mut() = Rc::new(Resolver::from(&got));
+                *w.apps.borrow_mut() = got;
+                w.ctx.refresh_soon();
+            }
+        });
+    }
+
     fn show(&self, id: &str) {
         if let Some((_, r)) = self.rows.borrow().iter().find(|r| r.0 == id) {
             self.side.select_row(Some(&r.row));
@@ -320,7 +336,7 @@ pub fn build(app: &adw::Application) {
     let every = Duration::from_secs(settings.int("interval", 2).clamp(1, 60) as u64);
     std::thread::Builder::new()
         .name("collector".into())
-        .spawn(move || collect::run(collect::Collector::new(true), cmd_rx, tx, every))
+        .spawn(move || collect::run_for_window(cmd_rx, tx, every))
         .expect("spawn collector");
 
     let toasts = adw::ToastOverlay::new();
@@ -403,7 +419,8 @@ pub fn build(app: &adw::Application) {
     let w = Rc::new(Window {
         ctx: ctx.clone(),
         live: Default::default(),
-        resolver: RefCell::new(Rc::new(Resolver::new())),
+        resolver: Default::default(),
+        apps: Default::default(),
         stack,
         side: side.clone(),
         pages: Default::default(),
@@ -454,15 +471,26 @@ pub fn build(app: &adw::Application) {
         }
     });
     w.show_quiet("overview");
+    w.learn_apps();
 
     // Newly installed applications get their names and icons without a restart.
     let monitor = gio::AppInfoMonitor::get();
     let weak = Rc::downgrade(&w);
     monitor.connect_changed(move |_| {
         if let Some(w) = weak.upgrade() {
-            *w.resolver.borrow_mut() = Rc::new(Resolver::new());
+            w.learn_apps();
         }
     });
+
+    // From inside Flatpak the monitor sees nothing, so look again when the user comes back.
+    if host::sandboxed() {
+        let weak = Rc::downgrade(&w);
+        win.connect_is_active_notify(move |win| {
+            if let (true, Some(w)) = (win.is_active(), weak.upgrade()) {
+                w.learn_apps();
+            }
+        });
+    }
 
     // Keep recording while hidden so the past can be inspected later, just less often.
     let (c, base) = (ctx.clone(), Rc::new(Cell::new(every)));
@@ -491,15 +519,15 @@ pub fn build(app: &adw::Application) {
         a.set_state(&s.to_variant());
     });
     win.add_action(&act);
-    service_action(&ctx, &win, "background", "gozcu.service", [
+    service_action(&ctx, &win, "background", Service::Recorder, [
         t("From now on, the last 10 minutes are there when you open Gözcü"),
         t("Gözcü no longer records in the background"),
     ]);
-    service_action(&ctx, &win, "tray", tray::UNIT, [
+    service_action(&ctx, &win, "tray", Service::Tray, [
         t("The tray icon has more options for the graph"),
         t("The tray icon and the graph are gone"),
     ]);
-    service_action(&ctx, &win, "guard", crate::guard::UNIT, [
+    service_action(&ctx, &win, "guard", Service::Guard, [
         t("Gözcü closes a program when memory runs out"),
         t("Gözcü no longer closes programs"),
     ]);
@@ -560,12 +588,16 @@ pub fn build(app: &adw::Application) {
             }
             w.on_sample(*s);
         }
+        if host::sandboxed() && w.ctx.window.upgrade().is_some() {
+            let text = t("Gözcü could not leave the Flatpak sandbox, so it cannot see other programs");
+            w.ctx.toasts.add_toast(adw::Toast::builder().title(text).timeout(0).build());
+        }
     });
     win.present();
 }
 
 /// A menu entry that turns one of our systemd services on and off.
-fn service_action(ctx: &Rc<Ctx>, win: &adw::ApplicationWindow, name: &str, unit: &'static str, says: [String; 2]) {
+fn service_action(ctx: &Rc<Ctx>, win: &adw::ApplicationWindow, name: &str, service: Service, says: [String; 2]) {
     let act = gio::SimpleAction::new_stateful(name, None, &false.to_variant());
     act.set_enabled(false);
     let c = ctx.clone();
@@ -576,8 +608,7 @@ fn service_action(ctx: &Rc<Ctx>, win: &adw::ApplicationWindow, name: &str, unit:
         let done = if on { on_text.clone() } else { off_text.clone() };
         a.set_enabled(false);
         glib::spawn_future_local(async move {
-            let verb = if on { "enable" } else { "disable" };
-            let r = gio::spawn_blocking(move || actions::systemctl(true, &[verb, "--now", unit])).await;
+            let r = gio::spawn_blocking(move || service.switch(on)).await;
             match r.unwrap_or_else(|_| Err("panic".into())) {
                 Ok(()) => {
                     a.set_state(&on.to_variant());
@@ -594,7 +625,7 @@ fn service_action(ctx: &Rc<Ctx>, win: &adw::ApplicationWindow, name: &str, unit:
     let refresh = move || {
         let a = a.clone();
         glib::spawn_future_local(async move {
-            let on = gio::spawn_blocking(move || actions::systemctl(true, &["is-enabled", unit]).is_ok()).await;
+            let on = gio::spawn_blocking(move || service.is_on()).await;
             a.set_state(&on.unwrap_or(false).to_variant());
             a.set_enabled(true);
         });

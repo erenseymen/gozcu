@@ -1,10 +1,12 @@
 //! Things that change the system.
 use crate::collect::{proc, read};
+use crate::host::{self, Ask};
+use serde::{Deserialize, Serialize};
 use std::process::Command;
 
 pub type Target = (u32, u64);
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub enum Outcome {
     Done,
     /// Belongs to someone else; needs an administrator.
@@ -15,6 +17,9 @@ pub enum Outcome {
 
 /// Signals through a pidfd opened *before* checking the start time, so a recycled PID can never be hit.
 pub fn signal(t: Target, sig: i32) -> Outcome {
+    if host::sandboxed() {
+        return host::ask(Ask::Signal(t, sig)).unwrap_or(Outcome::Gone);
+    }
     // SAFETY: plain system calls on integers; the descriptor is closed on every path.
     unsafe {
         let fd = libc::syscall(libc::SYS_pidfd_open, t.0, 0) as i32;
@@ -36,6 +41,9 @@ pub fn signal(t: Target, sig: i32) -> Outcome {
 }
 
 pub fn alive(t: Target) -> bool {
+    if host::sandboxed() {
+        return host::ask(Ask::Alive(t)).unwrap_or(false);
+    }
     read(format!("/proc/{}/stat", t.0))
         .and_then(|s| proc::parse_stat(&s))
         .is_some_and(|s| s.start == t.1 && s.state != 'Z')
@@ -57,6 +65,9 @@ fn run(cmd: &mut Command) -> Result<(), String> {
 
 /// Blocks on the password dialog: call from a worker thread.
 pub fn signal_as_admin(ts: &[Target], sig: i32) -> Result<(), String> {
+    if host::sandboxed() {
+        return host::try_ask(Ask::SignalAsAdmin(ts.to_vec(), sig));
+    }
     let pids = still_same(ts);
     if pids.is_empty() {
         return Ok(());
@@ -66,6 +77,9 @@ pub fn signal_as_admin(ts: &[Target], sig: i32) -> Result<(), String> {
 
 /// Sets every thread, since nice is per thread on Linux. Falls back to pkexec when raising priority.
 pub fn renice(ts: &[Target], nice: i32) -> Result<(), String> {
+    if host::sandboxed() {
+        return host::try_ask(Ask::Renice(ts.to_vec(), nice));
+    }
     let mut denied = Vec::new();
     for t in ts {
         if proc::start_time(t.0) != Some(t.1) {
@@ -88,6 +102,9 @@ pub fn renice(ts: &[Target], nice: i32) -> Result<(), String> {
 
 /// Polkit asks for a password by itself when a system unit is involved.
 pub fn systemctl(user: bool, args: &[&str]) -> Result<(), String> {
+    if host::sandboxed() {
+        return host::try_ask(Ask::Systemctl(user, args.iter().map(|a| a.to_string()).collect()));
+    }
     let mut c = Command::new("systemctl");
     if user {
         c.arg("--user");
@@ -106,14 +123,15 @@ pub fn open_window(activation_token: Option<String>) -> Result<(), String> {
     if let Some(t) = activation_token {
         c.arg(format!("--setenv=XDG_ACTIVATION_TOKEN={t}"));
     }
-    run(c.arg("--").arg(exe))
+    c.arg("--");
+    run(if host::flatpak() { c.args(["flatpak", "run", crate::APP_ID]) } else { c.arg(exe) })
 }
 
 fn cg(path: &str, file: &str) -> Option<String> {
     read(format!("/sys/fs/cgroup{path}/{file}"))
 }
 
-#[derive(Debug, Default, PartialEq, Clone, Copy)]
+#[derive(Debug, Default, PartialEq, Clone, Copy, Serialize, Deserialize)]
 pub struct Limits {
     /// Percent of one core.
     pub cpu: Option<u32>,
@@ -126,6 +144,9 @@ fn parse_cpu_max(s: &str) -> Option<u32> {
 }
 
 pub fn limits(cgroup: &str) -> Limits {
+    if host::sandboxed() {
+        return host::ask(Ask::Limits(cgroup.into())).unwrap_or_default();
+    }
     Limits {
         cpu: cg(cgroup, "cpu.max").and_then(|s| parse_cpu_max(&s)),
         mem: cg(cgroup, "memory.high").and_then(|s| s.parse().ok()),
@@ -133,12 +154,18 @@ pub fn limits(cgroup: &str) -> Limits {
 }
 
 pub fn frozen(cgroup: &str) -> bool {
+    if host::sandboxed() {
+        return host::ask(Ask::Frozen(cgroup.into())).unwrap_or(false);
+    }
     cg(cgroup, "cgroup.freeze").as_deref() == Some("1")
 }
 
 /// `--runtime`, so nothing survives a logout. MemoryHigh slows an app down and swaps it out
 /// instead of killing it the way MemoryMax would.
 pub fn set_limits(units: &[String], l: Limits) -> Result<(), String> {
+    if host::sandboxed() {
+        return host::try_ask(Ask::SetLimits(units.to_vec(), l));
+    }
     let cpu = l.cpu.map_or("CPUQuota=".into(), |c| format!("CPUQuota={c}%"));
     let mem = l.mem.map_or("MemoryHigh=infinity".into(), |m| format!("MemoryHigh={m}"));
     for u in units {
@@ -154,11 +181,15 @@ pub fn is_critical(name: &str, pid: u32) -> bool {
         "dbus-broker", "dbus-broker-launch", "Xwayland", "Xorg", "gdm3", "gdm", "gdm-session-worker",
         "gdm-wayland-session", "systemd-logind", "init",
     ];
-    pid == 1 || pid == std::process::id() || NAMES.contains(&name)
+    // Process numbers are different ones inside the sandbox.
+    pid == 1 || (!host::sandboxed() && pid == std::process::id()) || NAMES.contains(&name)
 }
 
 /// PIDs of processes listening on a TCP port. Only our own processes reveal their sockets.
 pub fn listeners(port: u16) -> Vec<u32> {
+    if host::sandboxed() {
+        return host::ask(Ask::Listeners(port)).unwrap_or_default();
+    }
     let mut inodes = Vec::new();
     for f in ["/proc/net/tcp", "/proc/net/tcp6"] {
         inodes.extend(read(f).unwrap_or_default().lines().skip(1).filter_map(|l| {
@@ -191,6 +222,9 @@ fn parse_listener(l: &str) -> Option<(u16, u64)> {
 
 /// Open regular files and listening ports of one process.
 pub fn open_files(pid: u32) -> Option<(Vec<String>, Vec<u16>)> {
+    if host::sandboxed() {
+        return host::ask(Ask::OpenFiles(pid)).flatten();
+    }
     let ports: std::collections::HashMap<u64, u16> = ["/proc/net/tcp", "/proc/net/tcp6"]
         .iter()
         .flat_map(|f| read(f).unwrap_or_default().lines().filter_map(parse_listener).collect::<Vec<_>>())

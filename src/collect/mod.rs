@@ -6,7 +6,7 @@ pub mod sys;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Snapshot {
     /// Seconds since boot, sleep included: the chart time axis, and the same in every process.
     pub t: f64,
@@ -107,9 +107,19 @@ impl Collector {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Cmd {
     Interval(Duration),
     Now,
+}
+
+/// Everything the window shows, from wherever it can be read.
+pub fn run_for_window(rx: Receiver<Cmd>, tx: async_channel::Sender<Box<Snapshot>>, every: Duration) {
+    if crate::host::sandboxed() {
+        crate::host::collect_outside(rx, tx, every);
+    } else {
+        run(Collector::new(true), rx, tx, every);
+    }
 }
 
 /// Samples until either side hangs up.

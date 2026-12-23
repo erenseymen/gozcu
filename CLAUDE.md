@@ -14,4 +14,5 @@
 ## Rules
 - UI strings: write in English inside `t("…")`, `tf("… {}", …)` or `N_("…")` and add the Turkish to `po/tr.po` with the same number of `{}`; a test fails otherwise
 - No GTK in `src/collect/`: it runs on its own thread
+- The window may be inside Flatpak: anything that reads or changes other processes needs a `host::sandboxed()` branch and an `Ask` (`src/host.rs`)
 - Tray menu: GNOME's AppIndicator extension rebuilds (and closes) an open submenu on every layout update, so never trigger one while a submenu opens

@@ -3,6 +3,7 @@ use super::list::Row;
 use super::{Ctx, simple};
 use crate::actions::{self, Outcome, Target};
 use crate::collect::proc::{Owner, Proc};
+use crate::host;
 use crate::i18n::{t, tf};
 use crate::model::{Group, Key};
 use adw::prelude::*;
@@ -22,7 +23,7 @@ impl Selection {
         self.procs.iter().map(|p| (p.pid, p.start)).collect()
     }
     fn critical(&self) -> bool {
-        self.procs.iter().any(|p| actions::is_critical(&p.name, p.pid))
+        self.procs.iter().any(|p| actions::is_critical(&p.name, p.pid) || host::is_me(p))
     }
     /// The unit to stop when this is a service rather than an application.
     fn service(&self) -> Option<(String, bool)> {
@@ -135,11 +136,10 @@ pub fn sync(ctx: &Ctx, r: Option<&Row>) {
         }
     };
     let stop = s.as_ref().is_some_and(|s| s.can_stop());
-    let me = std::process::id();
     let service = s.as_ref().is_some_and(|s| s.service().is_some());
     let paused = r.is_some_and(|r| r.paused);
     // Freezing the shell or ourselves would leave nobody to press "Resume".
-    let pausable = stop && !service && s.as_ref().is_some_and(|s| !s.critical() && s.procs.iter().all(|p| p.pid != me));
+    let pausable = stop && !service && s.as_ref().is_some_and(|s| !s.critical() && s.procs.iter().all(|p| !host::is_me(p)));
     set("details", s.is_some());
     set("end", stop);
     set("kill", stop && !service);

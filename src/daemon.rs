@@ -1,6 +1,7 @@
 //! `gozcu --daemon`: records without a window, so that the past is there when one opens.
 //! Whoever connects to the socket is sent the whole history once; there is no live protocol.
 use crate::collect::Collector;
+use crate::host;
 use crate::model::{self, History, Resolver};
 use gtk::{gio, glib};
 use std::cell::Cell;
@@ -14,11 +15,14 @@ use std::time::{Duration, Instant};
 const EVERY: Duration = Duration::from_secs(10);
 
 fn socket() -> PathBuf {
-    glib::user_runtime_dir().join("gozcu.sock")
+    glib::user_runtime_dir().join(if host::flatpak() { "gozcu-flatpak.sock" } else { "gozcu.sock" })
 }
 
 /// What the daemon has recorded, if one is running. Blocks: call from a worker thread.
 pub fn fetch() -> Option<Vec<u8>> {
+    if host::sandboxed() {
+        return host::ask(host::Ask::History).flatten();
+    }
     fetch_from(&socket())
 }
 

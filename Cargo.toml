@@ -13,6 +13,8 @@ libloading = "0.8"
 async-channel = "2"
 pangocairo = "0.22"
 gio-unix = "0.22"
+serde = { version = "1.0.230", features = ["derive", "rc"] }
+postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
 
 [profile.release]
 lto = "thin"

@@ -24,7 +24,7 @@ pub const FREEZE: usize = 1;
 const DETAILS: usize = 4;
 const BINDS: [Bind; 9] = [
     bind("search", N_("Search"), "win.search", &["<Control>f"], false),
-    bind("freeze", N_("Pause or resume the display"), "win.freeze", &["p"], false),
+    bind("freeze", N_("Pause or resume the display"), "win.freeze", &["<Control>p"], false),
     bind("overview", N_("Overview"), "win.page-overview", &["<Alt>1"], false),
     bind("list", N_("Apps & Processes"), "win.page-list", &["<Alt>2"], false),
     bind("details", N_("Details"), "win.details", &["Return"], true),
@@ -145,7 +145,7 @@ fn find(ctx: &Ctx, event: Option<gdk::Event>, row: bool) -> Option<&'static Bind
 }
 
 /// Keys without Ctrl or Alt that work anywhere in the window except in a text field. Captured,
-/// because the list otherwise starts a search with whatever is typed on it.
+/// because the list page otherwise starts a search with whatever is typed.
 pub fn install(ctx: &Rc<Ctx>, win: &adw::ApplicationWindow) {
     let k = gtk::EventControllerKey::new();
     k.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -435,7 +435,7 @@ mod tests {
     #[test]
     fn reset_takes_the_default_back() {
         let mut m = all();
-        assign(&mut m, at("search"), "p");
+        assign(&mut m, at("search"), "<Control>p");
         assign(&mut m, at("end"), "<Control>f");
         assert!(m[FREEZE].is_empty());
         reset(&mut m, FREEZE);

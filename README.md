@@ -13,9 +13,9 @@ GNOME için süreç yöneticisi ve sistem monitörü. Rust, GTK 4 ve libadwaita 
 - **Bellek tükenince bilgisayarı dondurmaz (isteğe bağlı).** Menüden "Bellek Koruması"nı açın: boş bellek ve takas alanı belirlediğiniz sınırın altına inince en çok bellek açacak programı (tarayıcıda yalnızca bir sekmeyi) kapatır ve haber verir. Önce hangilerinin kapanacağını, hangilerine dokunulmayacağını siz seçersiniz. earlyoom'un yerini tutar.
 - **Uygulamayı kapatmadan dizginler.** Bir uygulamaya CPU ve bellek sınırı koyabilir (cgroup) ya da onu tümüyle duraklatabilirsiniz.
 - **Uygulama düzeyinde düşünür.** Süreçler systemd birimlerine göre gruplanır: tarayıcının 40 süreci tek satırdır. Hizmetler ve kapsayıcılar ayrı görünümdedir.
-- **Portu arar.** Aramaya `:8080` yazın, o portu dinleyen süreci bulun.
+- **Yazınca süzer.** "Uygulamalar ve Süreçler"deyken doğrudan yazmaya başlayın. Aramaya `:8080` yazın, o portu dinleyen süreci bulun.
 - **Tıklarken kaymaz.** İmleç listenin üzerinde hareket ederken satırların sırası sabit kalır.
-- **Durur, bekler.** `P` ekrandaki her şeyi dondurur, yeniden `P` canlıya döner. Kayıt arkada sürer, grafiklerde boşluk kalmaz.
+- **Durur, bekler.** `Ctrl+P` ekrandaki her şeyi dondurur, yeniden basınca canlıya döner. Kayıt arkada sürer, grafiklerde boşluk kalmaz.
 - **Kısayolları size uyar.** Menüdeki "Klavye Kısayolları"nda bir satıra tıklayıp yeni tuşa basın; tek tek veya topluca varsayılana döndürebilirsiniz.
 - **Dizüstünü yormaz.** Uyuyan NVIDIA GPU'yu uyandırmaz; pencere gizliyken seyrek örnekler.
 - **Yanlış süreci öldürmez.** Sinyaller pidfd ile ve başlangıç zamanı doğrulanarak gönderilir.
@@ -30,7 +30,9 @@ make install      # ~/.local altına; kaldırmak için: make uninstall
 
 Arka planda kayıt, tepsi modu veya bellek koruması açıksa güncellemeden sonra: `systemctl --user daemon-reload && systemctl --user try-restart gozcu.service gozcu-tray.service gozcu-guard.service`
 
-GTK 4.16+, libadwaita 1.7+, Rust 1.92+ ve systemd gerekir.
+Flatpak olarak: `make flatpak` (`flatpak-builder`, GNOME 51 SDK ve `rust-stable//26.08` eklentisi gerekir), sonra `flatpak run io.github.erenseymen.gozcu`. Bağımlılıklar değişince `flatpak/cargo-sources.py` yeniden çalıştırılır.
+
+Flatpak dışında GTK 4.16+, libadwaita 1.7+, Rust 1.92+ ve systemd gerekir.
 
 ## Sınırları
 
@@ -42,7 +44,7 @@ GTK 4.16+, libadwaita 1.7+, Rust 1.92+ ve systemd gerekir.
 - Arka plan kaydı 10 saniyede bir örnek alır ve NVIDIA GPU'yu içermez: onu izlemek uyumasını engelleyebilir.
 - Bellek Koruması yalnızca sizin programlarınızı kapatabilir ve oturumunuz açıkken çalışır; root'un veya kapsayıcıların süreçlerine dokunamaz.
 - Tepsi simgesi için GNOME'da AppIndicator eklentisi gerekir (Ubuntu'da kurulu gelir). Ekrandaki grafik XWayland kullanır: Wayland, pencerelerin üstte kalmasına izin vermez.
-- Flatpak paketi yok: korumalı alan diğer süreçleri görmeyi engeller.
+- Flatpak paketi korumalı alanın dışına çıkma izni ister (`org.freedesktop.Flatpak`): içeriden diğer süreçler görünmez. Pencere korumalı alanda kalır; veri toplama ve süreç kapatma dışarıda çalışır.
 
 ## Geliştirme
 
@@ -55,6 +57,8 @@ GTK 4.16+, libadwaita 1.7+, Rust 1.92+ ve systemd gerekir.
 | `src/actions.rs` | Sinyal, öncelik, sınır, port arama |
 | `src/daemon.rs` | Penceresiz kayıt (`gozcu --daemon`), geçmişi soketten verme |
 | `src/guard.rs` | Bellek tükenince program kapatma (`gozcu --guard`) |
+| `src/host.rs` | Flatpak içinden dışarıya erişim (`--serve`, `--collect`) |
+| `src/service.rs` | Penceresiz çalışan hizmetleri açıp kapatma |
 | `src/tray/` | Tepsi simgesi ve ekrandaki grafik (`gozcu --tray`) |
 | `src/ui/` | Arayüz |
 

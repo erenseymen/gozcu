@@ -233,7 +233,6 @@ impl ProcList {
         let search_bar =
             gtk::SearchBar::builder().child(&adw::Clamp::builder().maximum_size(500).child(&search).build()).build();
         search_bar.connect_entry(&search);
-        search_bar.set_key_capture_widget(Some(&view));
 
         let toggles = adw::ToggleGroup::new();
         for ((_, id), label) in MODES.iter().zip([t("Apps"), t("Services"), t("Processes"), t("Tree")]) {
@@ -572,6 +571,18 @@ impl ProcList {
         self.view.add_controller(k);
 
         let win = self.ctx.window.upgrade().expect("window");
+        // Typing filters wherever the focus is, as long as this page is what the user looks at.
+        let (bar, w) = (self.search_bar.downgrade(), win.downgrade());
+        let capture = move |shown: bool| {
+            let (Some(bar), Some(w)) = (bar.upgrade(), w.upgrade()) else { return };
+            bar.set_key_capture_widget(Some(&w).filter(|w| shown && w.visible_dialog().is_none()));
+        };
+        let c = capture.clone();
+        self.root.connect_map(move |_| c(true));
+        let c = capture.clone();
+        self.root.connect_unmap(move |_| c(false));
+        let root = self.root.downgrade();
+        win.connect_visible_dialog_notify(move |_| capture(root.upgrade().is_some_and(|r| r.is_mapped())));
         let c = self.ctx.clone();
         super::simple(&win, "search", move |_| {
             if let (Some(l), Some(show)) = (c.list.get(), c.show.get()) {

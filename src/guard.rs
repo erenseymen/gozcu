@@ -2,15 +2,16 @@
 //! A process of its own, so that it can be turned on without the recorder and has little to swap out.
 use crate::actions::{self, Outcome, Target};
 use crate::collect::{proc, read};
+use crate::host::{self, Ask};
 use crate::i18n::{t, tf};
 use crate::ui::Settings;
 use crate::{APP_ID, fmt};
 use gtk::{gio, glib, prelude::*};
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
-pub const UNIT: &str = "gozcu-guard.service";
 pub const FILE: &str = "guard.ini";
 
 /// Closing anything smaller would not help, and there would be no end to it.
@@ -21,7 +22,7 @@ const BONUS: i64 = 300;
 const PATIENCE: Duration = Duration::from_secs(10);
 const BROWSERS: &[&str] = &["brave", "firefox", "chrome", "chromium"];
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Rules {
     /// Percent of all memory that is still available.
     pub mem: u32,
@@ -99,7 +100,7 @@ impl Free {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Program {
     pub target: Target,
     pub name: String,
@@ -174,6 +175,9 @@ fn pick(all: Vec<Program>, r: &Rules, skip: &HashSet<Target>) -> Option<Program>
 
 /// Which program would have to go if memory ran out right now.
 pub fn next(r: &Rules) -> Option<Program> {
+    if host::sandboxed() {
+        return host::ask(Ask::Next(r.clone())).flatten();
+    }
     pick(programs(), r, &HashSet::new())
 }
 
@@ -202,7 +206,7 @@ fn close(target: Target, patience: Duration, low: impl Fn() -> bool, critical: i
 }
 
 fn journal() -> PathBuf {
-    glib::user_data_dir().join("gozcu").join("closed")
+    host::data_dir().join("closed")
 }
 
 fn parse_closed(s: &str) -> Vec<(f64, u64, String)> {
@@ -216,6 +220,9 @@ fn parse_closed(s: &str) -> Vec<(f64, u64, String)> {
 
 /// Programs that had to go, oldest first: Unix time, bytes, name.
 pub fn closed() -> Vec<(f64, u64, String)> {
+    if host::sandboxed() {
+        return host::ask(Ask::Closed).unwrap_or_default();
+    }
     parse_closed(&read(journal()).unwrap_or_default())
 }
 
@@ -257,7 +264,7 @@ fn notify(title: String, body: String) {
 }
 
 pub fn run() -> glib::ExitCode {
-    let file = glib::user_config_dir().join("gozcu").join(FILE);
+    let file = host::config_dir().join(FILE);
     let changed = || -> Option<SystemTime> { file.metadata().ok()?.modified().ok() };
     let mut version = changed();
     let mut rules = Rules::load(&Settings::load(FILE));

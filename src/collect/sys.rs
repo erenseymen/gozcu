@@ -2,7 +2,7 @@ use super::{Snapshot, read, read_num};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Cpu {
     pub model: String,
     pub usage: f32,
@@ -13,7 +13,7 @@ pub struct Cpu {
     pub load: [f32; 3],
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Mem {
     pub total: u64,
     pub available: u64,
@@ -35,14 +35,14 @@ impl Mem {
 }
 
 /// Pressure stall information, 10 s averages in percent. None if the kernel lacks it.
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct Psi {
     pub cpu: Option<f32>,
     pub mem: Option<f32>,
     pub io: Option<f32>,
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Disk {
     pub dev: String,
     pub model: String,
@@ -53,7 +53,7 @@ pub struct Disk {
     pub temp: Option<f32>,
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Mount {
     pub source: String,
     pub path: String,
@@ -68,7 +68,7 @@ impl Mount {
     }
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Net {
     pub dev: String,
     pub wireless: bool,
@@ -81,13 +81,13 @@ pub struct Net {
     pub speed: Option<f64>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SensorKind {
     Temp,
     Fan,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Sensor {
     pub chip: String,
     pub label: String,
@@ -95,7 +95,7 @@ pub struct Sensor {
     pub value: f32,
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Battery {
     pub name: String,
     pub status: String,

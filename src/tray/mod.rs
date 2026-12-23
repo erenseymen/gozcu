@@ -5,6 +5,7 @@ mod item;
 mod overlay;
 
 use crate::i18n::t;
+use crate::service::Service;
 use crate::ui::Settings;
 use crate::{APP_ID, actions};
 use adw::prelude::*;
@@ -13,8 +14,6 @@ use item::{Entry, Item, Mark};
 use overlay::{Corner, Overlay, Place};
 use std::cell::RefCell;
 use std::rc::Rc;
-
-pub const UNIT: &str = "gozcu-tray.service";
 
 const OPEN: i32 = 1;
 const GRAPH: i32 = 2;
@@ -92,7 +91,7 @@ impl Tray {
                 let app = self.app.clone();
                 glib::spawn_future_local(async move {
                     // Fails harmlessly when started by hand without being installed.
-                    let _ = gio::spawn_blocking(|| actions::systemctl(true, &["disable", UNIT])).await;
+                    let _ = gio::spawn_blocking(|| Service::Tray.disable()).await;
                     app.quit();
                 });
             }

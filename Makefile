@@ -27,7 +27,12 @@ uninstall:
 	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/symbolic/apps/$(ID)-symbolic.svg \
 	  $(DESTDIR)$(PREFIX)/share/metainfo/$(ID).metainfo.xml
 
+# --disable-rofiles-fuse: cargo writes to files that the cache links to.
+flatpak:
+	flatpak/cargo-sources.py > flatpak/cargo-sources.json
+	cd flatpak && flatpak-builder --system --install --force-clean --disable-rofiles-fuse build-dir $(ID).yml
+
 test:
 	cargo test
 
-.PHONY: build install uninstall test
+.PHONY: build flatpak install uninstall test

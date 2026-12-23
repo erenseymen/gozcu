@@ -5,11 +5,11 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
 use std::path::PathBuf;
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Gpu {
     pub pci: String,
     pub name: String,
-    pub vendor: &'static str,
+    pub vendor: String,
     /// Part of the processor rather than a card of its own.
     pub integrated: bool,
     /// Powered down by runtime PM. Reading it would wake it up, so we do not.
@@ -187,7 +187,7 @@ impl GpuReader {
             let mut g = Gpu {
                 pci: c.pci.clone(),
                 name: c.name.clone(),
-                vendor: c.vendor,
+                vendor: c.vendor.into(),
                 integrated: c.integrated,
                 ..Default::default()
             };

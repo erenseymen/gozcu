@@ -711,3 +711,6 @@ msgstr "Gözcü, bellek tükenince bir program kapatacak"
 
 msgid "Gözcü no longer closes programs"
 msgstr "Gözcü artık program kapatmıyor"
+
+msgid "Gözcü could not leave the Flatpak sandbox, so it cannot see other programs"
+msgstr "Gözcü, Flatpak korumalı alanının dışına çıkamadı; bu yüzden diğer programları göremiyor"
