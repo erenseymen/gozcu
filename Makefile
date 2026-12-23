@@ -1,5 +1,8 @@
 PREFIX ?= $(HOME)/.local
 ID = io.github.erenseymen.gozcu
+ICONS = $(DESTDIR)$(PREFIX)/share/icons/hicolor
+# An outdated cache hides new icons, and names removed ones instead of those of a Flatpak.
+refresh_icons = if [ -f $(ICONS)/icon-theme.cache ]; then gtk-update-icon-cache -qft $(ICONS) || true; fi
 
 build:
 	cargo build --release
@@ -15,6 +18,7 @@ install:
 	install -Dm644 data/$(ID).svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/$(ID).svg
 	install -Dm644 data/$(ID)-symbolic.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/symbolic/apps/$(ID)-symbolic.svg
 	install -Dm644 data/$(ID).metainfo.xml $(DESTDIR)$(PREFIX)/share/metainfo/$(ID).metainfo.xml
+	@$(refresh_icons)
 
 uninstall:
 	-systemctl --user disable --now gozcu.service gozcu-tray.service gozcu-guard.service
@@ -26,6 +30,7 @@ uninstall:
 	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/$(ID).svg \
 	  $(DESTDIR)$(PREFIX)/share/icons/hicolor/symbolic/apps/$(ID)-symbolic.svg \
 	  $(DESTDIR)$(PREFIX)/share/metainfo/$(ID).metainfo.xml
+	@$(refresh_icons)
 
 # --disable-rofiles-fuse: cargo writes to files that the cache links to.
 flatpak:
