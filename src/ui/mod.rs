@@ -610,7 +610,6 @@ fn about(win: &adw::ApplicationWindow) {
         .application_name(t("Gözcü"))
         .application_icon(APP_ID)
         .version(env!("CARGO_PKG_VERSION"))
-        .developer_name("Eren Seymen")
         .license_type(gtk::License::Gpl30)
         .comments(t("See what your computer is doing, and what it was doing a moment ago"))
         .build()
