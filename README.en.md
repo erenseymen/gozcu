@@ -6,6 +6,16 @@ A process manager and system monitor for GNOME, written in Rust with GTK 4 and l
 
 ![Overview, looking back two and a half minutes](data/screenshots/overview.png)
 
+## Installation
+
+Gözcü is on [FlatPark](https://flatpark.org/apps/io.github.erenseymen.gozcu/) (x86_64):
+
+```sh
+flatpak install https://dl.flatpark.org/io.github.erenseymen.gozcu.flatpakref
+```
+
+This also adds the FlatPark remote; updates arrive with `flatpak update`.
+
 ## What makes it different?
 
 - **It goes back in time.** Click a chart in the Overview to see which apps were using the most CPU and memory at that moment, and the integrated and dedicated GPU separately. This is where you find out why the fan spun up a minute ago. Charts cover the last 10 minutes.
@@ -23,7 +33,7 @@ A process manager and system monitor for GNOME, written in Rust with GTK 4 and l
 - **It is easy on laptops.** It does not wake a sleeping NVIDIA GPU, and it samples less often while the window is hidden.
 - **It doesn't kill the wrong process.** Signals are sent through a pidfd after checking the process start time.
 
-## Installation
+## Installing from source
 
 ```sh
 sudo apt install cargo libgtk-4-dev libadwaita-1-dev

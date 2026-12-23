@@ -6,6 +6,16 @@ GNOME için süreç yöneticisi ve sistem monitörü. Rust, GTK 4 ve libadwaita 
 
 ![Genel Bakış, iki buçuk dakika öncesi](data/screenshots/overview.png)
 
+## Kurulum
+
+Gözcü [FlatPark](https://flatpark.org/apps/io.github.erenseymen.gozcu/)'ta (x86_64):
+
+```sh
+flatpak install https://dl.flatpark.org/io.github.erenseymen.gozcu.flatpakref
+```
+
+Bu komut FlatPark deposunu da ekler; güncellemeler `flatpak update` ile gelir.
+
 ## Farkı ne?
 
 - **Zamanda geri gider.** Genel Bakış'taki bir grafiğe tıklayın: o anda işlemciyi ve belleği en çok hangi uygulamaların kullandığını, tümleşik ve harici GPU için de ayrı ayrı görürsünüz. "Fan az önce neden coştu?" sorusunun cevabı burada. Grafikler son 10 dakikayı gösterir.
@@ -23,7 +33,7 @@ GNOME için süreç yöneticisi ve sistem monitörü. Rust, GTK 4 ve libadwaita 
 - **Dizüstünü yormaz.** Uyuyan NVIDIA GPU'yu uyandırmaz; pencere gizliyken seyrek örnekler.
 - **Yanlış süreci öldürmez.** Sinyaller pidfd ile ve başlangıç zamanı doğrulanarak gönderilir.
 
-## Kurulum
+## Kaynaktan kurulum
 
 ```sh
 sudo apt install cargo libgtk-4-dev libadwaita-1-dev
