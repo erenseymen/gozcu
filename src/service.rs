@@ -1,10 +1,10 @@
 //! The parts that run without the window, each a systemd service of the user.
 use crate::actions::systemctl;
 use crate::host::{self, Ask};
-use crate::{APP_ID, collect};
+use crate::APP_ID;
 use gtk::glib;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub enum Service {
@@ -86,6 +86,13 @@ impl Service {
     }
 }
 
+/// Whether the process is `program`, started by the loader `exe`.
+fn runs(pid: u32, exe: &Path, program: &[u8]) -> bool {
+    let args = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+    // Not the first argument: the loader is started through a link, which `exe` does not show.
+    std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|e| e == exe) && args.split(|b| *b == 0).any(|a| a == program)
+}
+
 /// After an update, services keep running the version they were started from.
 pub fn refresh() {
     let Ok(me) = std::env::current_exe() else { return };
@@ -98,9 +105,7 @@ pub fn refresh() {
         }
         let o = std::process::Command::new("systemctl").args(["--user", "show", "-PMainPID", s.unit()]).output();
         let pid = o.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-        let running = collect::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-        let same = running.split('\0').any(|a| a.as_bytes() == program) && running.starts_with(&*me.to_string_lossy());
-        if pid.parse::<u32>().is_ok_and(|p| p > 0) && !same {
+        if pid.parse::<u32>().is_ok_and(|p| p > 0 && !runs(p, &me, program)) {
             if let Err(e) = systemctl(true, &["try-restart", s.unit()]) {
                 eprintln!("gozcu: cannot restart {}: {e}", s.unit());
             }
@@ -111,6 +116,28 @@ pub fn refresh() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recognizes_a_program_whose_loader_is_a_link() {
+        let link = std::env::temp_dir().join(format!("gozcu-test-{}-sh", std::process::id()));
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink("/bin/sh", &link).unwrap();
+        // Says when it runs, then waits for the end of its input.
+        let mut c = std::process::Command::new(&link)
+            .args(["-c", "echo; read x", "/new/bin/gozcu"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::io::Read::read_exact(c.stdout.as_mut().unwrap(), &mut [0]).unwrap();
+        let sh = std::fs::canonicalize("/bin/sh").unwrap();
+        let got = [(&*sh, "/new/bin/gozcu"), (&*sh, "/old/bin/gozcu"), (Path::new("/old/ld.so"), "/new/bin/gozcu")]
+            .map(|(exe, program)| runs(c.id(), exe, program.as_bytes()));
+        drop(c.stdin.take());
+        let _ = c.wait();
+        let _ = std::fs::remove_file(&link);
+        assert_eq!(got, [true, false, false]);
+    }
 
     #[test]
     fn flatpak_services_find_the_app_themselves() {
