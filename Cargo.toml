@@ -9,7 +9,7 @@ description = "Process manager and system monitor for GNOME"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_16"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_7"] }
 libc = "0.2"
-libloading = "0.8"
+libloading = "0.9"
 async-channel = "2"
 pangocairo = "0.22"
 gio-unix = "0.22"
