@@ -433,9 +433,9 @@ dependencies = [
 
 [[package]]
 name = "gtk4"
-version = "0.11.5"
+version = "0.11.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e0f8226c94dd0b65ba2e8fcd8ff402d380e890f6e5a6488e652a0158e827b9bf"
+checksum = "5d33e4fb90c1f74d534abdacd7ad9716d247c3605c364f530af3ab3ed131627e"
 dependencies = [
  "cairo-rs",
  "field-offset",
