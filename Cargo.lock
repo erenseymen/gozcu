@@ -591,9 +591,9 @@ dependencies = [
 
 [[package]]
 name = "pangocairo"
-version = "0.22.9"
+version = "0.22.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bd199a0fef965b3ebda91a929a1ab5e7729538882c68e8de38e1904d2e094757"
+checksum = "00749c3b5f889a0b3bd491dbbb538285a1ef8866c7e83fa310f4a53f8f2e8d12"
 dependencies = [
  "cairo-rs",
  "glib",
